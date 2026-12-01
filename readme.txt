@@ -52,7 +52,7 @@ On the settings page, tick the page types to exclude, or list URLs or paths (one
 
 = What happens to my settings if I delete the plugin? =
 
-Deleting the plugin from the Plugins screen removes its saved settings from your database. Deactivating it keeps them.
+They are kept. Deleting the plugin from the Plugins screen removes only its files; your saved settings stay in your database, so if you reinstall the plugin they are picked up again. Deactivating it also keeps them.
 
 == External services ==
 
