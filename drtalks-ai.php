@@ -1,7 +1,6 @@
 <?php
 /**
  * Plugin Name:       DrTalks AI
- * Plugin URI:        https://drtalks.ai
  * Description:       Adds the DrTalks AI chat widget to your website. Configure your Widget ID and site domain to get started.
  * Version:           1.0.0
  * Requires at least: 6.4
