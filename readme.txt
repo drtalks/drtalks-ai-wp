@@ -1,5 +1,5 @@
 === DrTalks AI ===
-Contributors: [WPORG USERNAME]
+Contributors: drtalkstech
 Tags: chat, chatbot, ai, widget, live chat
 Requires at least: 6.4
 Tested up to: 7.1
@@ -62,8 +62,8 @@ What is loaded, and when: the plugin loads the DrTalks chat widget script from `
 
 What data is sent: the Widget ID and the site domain entered on the settings page are added to the script tag as the `data-widget-id` and `data-site-domain` attributes, so they are available to the DrTalks service. As with any script loaded from a third-party server, the visitor's browser requests the file from `cdn.drtalks.ai`, which exposes standard request information such as the visitor's IP address and browser user agent to that server.
 
-DrTalks terms of service: [DRTALKS TERMS URL]
-DrTalks privacy policy: [DRTALKS PRIVACY URL]
+DrTalks terms of service: https://drtalks.ai/terms
+DrTalks privacy policy: https://drtalks.ai/privacy
 
 == Changelog ==
 
