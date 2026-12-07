@@ -1,7 +1,7 @@
 <?php
 /**
- * Plugin Name:       DrTalks AI
- * Description:       Adds the DrTalks AI chat widget to your website. Configure your Widget ID and site domain to get started.
+ * Plugin Name:       DrTalks AI: AI Chat Assistant for Your Website
+ * Description:       AI chat assistant that answers visitor questions from your website content and recommends products from your connected store.
  * Version:           1.0.0
  * Requires at least: 6.4
  * Requires PHP:      7.0
@@ -28,20 +28,18 @@ define( 'DRTALKS_AI_HANDLE', 'drtalks-ai-widget' );
 
 function drtalks_ai_exclusion_types() {
 	$types = [
-		'front_page'       => __( 'Homepage (front page)', 'drtalks-ai' ),
-		'search'           => __( 'Search results pages', 'drtalks-ai' ),
-		'404'              => __( '404 Not Found pages', 'drtalks-ai' ),
-		'login'            => __( 'Login page', 'drtalks-ai' ),
-		'blog'             => __( 'Blog / posts index page', 'drtalks-ai' ),
-		'archive'          => __( 'Archive pages (categories, tags, dates, authors)', 'drtalks-ai' ),
-		'feed'             => __( 'RSS / Atom feeds', 'drtalks-ai' ),
+		'front_page' => __( 'Homepage (front page)', 'drtalks-ai' ),
+		'search'     => __( 'Search results pages', 'drtalks-ai' ),
+		'404'        => __( '404 Not Found pages', 'drtalks-ai' ),
+		'blog'       => __( 'Blog / posts index page', 'drtalks-ai' ),
+		'archive'    => __( 'Archive pages (categories, tags, dates, authors)', 'drtalks-ai' ),
 	];
 
 	if ( class_exists( 'WooCommerce' ) ) {
-		$types['wc_cart']     = __( 'WooCommerce — Cart', 'drtalks-ai' );
-		$types['wc_checkout'] = __( 'WooCommerce — Checkout', 'drtalks-ai' );
-		$types['wc_account']  = __( 'WooCommerce — My Account', 'drtalks-ai' );
-		$types['wc_thankyou'] = __( 'WooCommerce — Order confirmation (thank you)', 'drtalks-ai' );
+		$types['wc_cart']     = __( 'WooCommerce: Cart', 'drtalks-ai' );
+		$types['wc_checkout'] = __( 'WooCommerce: Checkout', 'drtalks-ai' );
+		$types['wc_account']  = __( 'WooCommerce: My Account', 'drtalks-ai' );
+		$types['wc_thankyou'] = __( 'WooCommerce: Order confirmation (thank you)', 'drtalks-ai' );
 	}
 
 	return $types;
@@ -119,8 +117,6 @@ function drtalks_ai_is_excluded( $options ) {
 	if ( in_array( '404',              $excluded_types, true ) && is_404() )          { return true; }
 	if ( in_array( 'blog',             $excluded_types, true ) && is_home() )         { return true; }
 	if ( in_array( 'archive',          $excluded_types, true ) && is_archive() )      { return true; }
-	if ( in_array( 'feed',             $excluded_types, true ) && is_feed() )         { return true; }
-	if ( in_array( 'login',            $excluded_types, true ) && ( isset( $GLOBALS['pagenow'] ) && $GLOBALS['pagenow'] === 'wp-login.php' ) ) { return true; }
 
 	if ( class_exists( 'WooCommerce' ) ) {
 		if ( in_array( 'wc_cart',     $excluded_types, true ) && function_exists( 'is_cart' )     && is_cart() )           { return true; }
@@ -132,38 +128,96 @@ function drtalks_ai_is_excluded( $options ) {
 	// Custom URL checks (skipped when the server does not provide a request URI)
 	$exclude_urls_raw = isset( $options['exclude_urls'] ) ? $options['exclude_urls'] : '';
 	if ( ! empty( $exclude_urls_raw ) && isset( $_SERVER['REQUEST_URI'] ) ) {
-		$request_uri  = esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
-		$current_url  = home_url( $request_uri );
-		$current_path = wp_parse_url( $current_url, PHP_URL_PATH );
+		// REQUEST_URI already holds the full path, including the subdirectory when WordPress is installed in one.
+		$request_uri   = esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+		$current_path  = drtalks_ai_normalize_path( (string) wp_parse_url( $request_uri, PHP_URL_PATH ) );
+		$current_query = (string) wp_parse_url( $request_uri, PHP_URL_QUERY );
+		$site_host     = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 
 		foreach ( explode( "\n", $exclude_urls_raw ) as $line ) {
-			$line = trim( $line );
-			if ( empty( $line ) ) {
-				continue;
-			}
-			// Match against full URL or just the path, with optional wildcard support
-			$line_path = wp_parse_url( $line, PHP_URL_PATH );
-			$pattern   = $line_path ? $line_path : $line;
-
-			if ( strpos( $pattern, '*' ) !== false ) {
-				// Wildcard: convert to regex (e.g. /my-account/* → matches /my-account/anything)
-				$regex = '#^' . str_replace( '\*', '.*', preg_quote( rtrim( $pattern, '/' ), '#' ) ) . '(/.*)?$#';
-				if ( preg_match( $regex, $current_path ) ) {
-					return true;
-				}
-			} else {
-				// Exact path or full URL match
-				if ( rtrim( $current_path, '/' ) === rtrim( $pattern, '/' ) ) {
-					return true;
-				}
-				if ( rtrim( $current_url, '/' ) === rtrim( $line, '/' ) ) {
-					return true;
-				}
+			if ( drtalks_ai_url_rule_matches( $line, $current_path, $current_query, $site_host ) ) {
+				return true;
 			}
 		}
 	}
 
 	return false;
+}
+
+/**
+ * Normalizes a URL path for comparison: lowercase, one leading slash, no trailing slash.
+ *
+ * @param string $path URL path.
+ * @return string
+ */
+function drtalks_ai_normalize_path( $path ) {
+	return '/' . trim( strtolower( $path ), '/' );
+}
+
+/**
+ * Checks one line of the "Specific URLs" setting against the current request.
+ *
+ * A rule can be a full URL, a path with or without a leading slash, or a path
+ * with * wildcards. A rule that has a query string only matches requests that
+ * carry the same parameters.
+ *
+ * @param string $rule          One line from the setting.
+ * @param string $current_path  Normalized path of the current request.
+ * @param string $current_query Query string of the current request.
+ * @param string $site_host     Host of this site.
+ * @return bool
+ */
+function drtalks_ai_url_rule_matches( $rule, $current_path, $current_query, $site_host ) {
+	$rule = trim( $rule );
+	if ( '' === $rule || '#' === $rule[0] ) {
+		return false;
+	}
+
+	// Drop the scheme and host from a full URL, then a bare host such as "yoursite.com/contact".
+	$rule = preg_replace( '#^https?://[^/?\#]*#i', '', $rule );
+	if ( '' !== $site_host ) {
+		$bare_host = preg_replace( '#^www\.#i', '', $site_host );
+		$rule      = preg_replace( '#^(?:www\.)?' . preg_quote( $bare_host, '#' ) . '(?=[/?\#]|$)#i', '', $rule );
+	}
+
+	// Split off the fragment and the query string.
+	$rule       = preg_replace( '/#.*$/', '', $rule );
+	$rule_query = '';
+	$query_pos  = strpos( $rule, '?' );
+	if ( false !== $query_pos ) {
+		$rule_query = substr( $rule, $query_pos + 1 );
+		$rule       = substr( $rule, 0, $query_pos );
+	}
+
+	$rule_path = drtalks_ai_normalize_path( $rule );
+
+	if ( false !== strpos( $rule_path, '*' ) ) {
+		// Wildcard: convert to regex (e.g. /my-account/* matches /my-account and anything under it)
+		$regex = str_replace( '\*', '.*', preg_quote( $rule_path, '#' ) );
+		if ( '/.*' === substr( $regex, -3 ) ) {
+			$regex = substr( $regex, 0, -3 );
+		}
+		if ( ! preg_match( '#^' . $regex . '(/.*)?$#', $current_path ) ) {
+			return false;
+		}
+	} elseif ( $rule_path !== $current_path ) {
+		return false;
+	}
+
+	if ( '' === $rule_query ) {
+		return true;
+	}
+
+	// The rule names query parameters, so the request has to carry the same ones.
+	wp_parse_str( $rule_query, $rule_args );
+	wp_parse_str( $current_query, $current_args );
+	foreach ( $rule_args as $key => $value ) {
+		if ( ! isset( $current_args[ $key ] ) || $current_args[ $key ] !== $value ) {
+			return false;
+		}
+	}
+
+	return true;
 }
 
 // ─── Admin: register settings ─────────────────────────────────────────────────
@@ -188,12 +242,13 @@ function drtalks_ai_sanitize( $input ) {
 		? sanitize_text_field( $input['widget_id'] )
 		: '';
 
-	// Domain – strip protocol, www, trailing slashes
-	$raw_domain = isset( $input['site_domain'] ) ? $input['site_domain'] : '';
+	// Domain – keep only the lowercase host: no protocol, www, port, path or query
+	$raw_domain = isset( $input['site_domain'] ) && is_string( $input['site_domain'] ) ? trim( $input['site_domain'] ) : '';
 	$raw_domain = preg_replace( '#^https?://#i', '', $raw_domain );
-	$raw_domain = preg_replace( '#^www\.#i', '',  $raw_domain );
-	$raw_domain = rtrim( $raw_domain, '/' );
-	$clean['site_domain'] = sanitize_text_field( $raw_domain );
+	$raw_domain = preg_replace( '#[/?\#].*$#', '', $raw_domain );
+	$raw_domain = preg_replace( '#:\d+$#', '', $raw_domain );
+	$raw_domain = preg_replace( '#^www\.#i', '', $raw_domain );
+	$clean['site_domain'] = strtolower( sanitize_text_field( $raw_domain ) );
 
 	$clean['defer_script'] = ! empty( $input['defer_script'] ) ? '1' : '';
 
@@ -257,7 +312,7 @@ function drtalks_ai_settings_page() {
 	} else {
 		$host   = wp_parse_url( get_site_url(), PHP_URL_HOST );
 		$host   = preg_replace( '#^www\.#i', '', $host );
-		$domain = $host ? $host : '';
+		$domain = $host ? strtolower( $host ) : '';
 	}
 
 	// Default defer to true when the option has never been saved
@@ -272,50 +327,50 @@ function drtalks_ai_settings_page() {
 	?>
 	<div class="wrap" id="drtalks-ai-wrap">
 
-		<h1><?php esc_html_e( 'DrTalks AI – Chat Widget Settings', 'drtalks-ai' ); ?></h1>
+		<h1><?php esc_html_e( 'DrTalks AI Settings', 'drtalks-ai' ); ?></h1>
 
 		<p style="max-width:640px;color:#555;">
-			<?php echo wp_kses_post( __( 'This plugin adds the <strong>DrTalks AI chat widget</strong> to every page of your website. To set it up you need two pieces of information from your DrTalks account — a <strong>Widget ID</strong> and your <strong>site domain</strong>.', 'drtalks-ai' ) ); ?>
+			<?php echo wp_kses_post( __( 'DrTalks AI adds a chat assistant to your site that answers visitor questions from your content and recommends products from your connected store. To turn it on, paste in two values from your DrTalks AI account: your <strong>Widget ID</strong> and your <strong>website domain</strong>.', 'drtalks-ai' ) ); ?>
 		</p>
 
 		<?php settings_errors( DRTALKS_AI_OPTION ); ?>
 
 		<?php if ( $ready ) : ?>
 		<div class="notice notice-info is-dismissible">
-			<p><?php echo wp_kses_post( __( 'Your widget is <strong>active</strong>. The script below is now being added to every page.', 'drtalks-ai' ) ); ?></p>
+			<p><?php echo wp_kses_post( __( 'The chat is <strong>active</strong> on your site. It shows on every page except the ones you hide below.', 'drtalks-ai' ) ); ?></p>
 		</div>
 		<?php else : ?>
 		<div class="notice notice-warning">
-			<p><?php echo wp_kses_post( __( 'The widget is <strong>not yet active</strong> — please enter your <strong>Widget ID</strong> and <strong>Website Domain</strong> below and save.', 'drtalks-ai' ) ); ?></p>
+			<p><?php echo wp_kses_post( __( 'The chat is <strong>not active yet</strong>. Enter your <strong>Widget ID</strong> and <strong>Website Domain</strong> below, then save.', 'drtalks-ai' ) ); ?></p>
 		</div>
 		<?php endif; ?>
 
 		<!-- ─ Step 1: get credentials ─────────────────────────────────────── -->
 		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:24px 0 0;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 1 — Find your Widget ID and domain', 'drtalks-ai' ); ?></h2>
+			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 1: Find your Widget ID and website URL', 'drtalks-ai' ); ?></h2>
 			<ol style="margin:0 0 0 18px;padding:0;line-height:1.9;">
 				<li>
 					<?php
 					/* translators: %s: link to the DrTalks website (drtalks.ai). */
-					echo wp_kses_post( sprintf( __( 'Log in to your DrTalks account at %s.', 'drtalks-ai' ), $home_link ) );
+					echo wp_kses_post( sprintf( __( 'Log in to your DrTalks AI account at %s.', 'drtalks-ai' ), $home_link ) );
 					?>
 				</li>
 				<li>
 					<?php
 					/* translators: %s: link to the DrTalks API keys page (drtalks.ai/api-keys). */
-					echo wp_kses_post( sprintf( __( 'Go to <strong>%s</strong>.', 'drtalks-ai' ), $api_keys_link ) );
+					echo wp_kses_post( sprintf( __( 'Open <strong>%s</strong>.', 'drtalks-ai' ), $api_keys_link ) );
 					?>
 				</li>
 				<li>
 					<?php
 					/* translators: %s: example Widget ID, e.g. widget_yoursite-com_xxxxxxxx. */
-					echo wp_kses_post( sprintf( __( 'Copy the <strong>Widget ID</strong> listed for your website — it looks like %s.', 'drtalks-ai' ), '<code>widget_yoursite-com_xxxxxxxx</code>' ) );
+					echo wp_kses_post( sprintf( __( 'Copy the <strong>Widget ID</strong> listed for your website. It looks like %s.', 'drtalks-ai' ), '<code>widget_yoursite-com_xxxxxxxx</code>' ) );
 					?>
 				</li>
 				<li>
 					<?php
 					/* translators: %s: example website URL, e.g. https://yoursite.com. */
-					echo wp_kses_post( sprintf( __( 'Copy the <strong>Website URL</strong> listed next to your widget — it looks like %s.', 'drtalks-ai' ), '<code>https://yoursite.com</code>' ) );
+					echo wp_kses_post( sprintf( __( 'Copy the <strong>Website URL</strong> listed next to it. It looks like %s.', 'drtalks-ai' ), '<code>https://yoursite.com</code>' ) );
 					?>
 				</li>
 			</ol>
@@ -323,7 +378,7 @@ function drtalks_ai_settings_page() {
 
 		<!-- ─ Step 2: settings form ───────────────────────────────────────── -->
 		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 0;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 2 — Enter your details below', 'drtalks-ai' ); ?></h2>
+			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 2: Paste them here', 'drtalks-ai' ); ?></h2>
 
 			<form method="post" action="options.php">
 				<?php settings_fields( DRTALKS_AI_OPTION ); ?>
@@ -347,7 +402,7 @@ function drtalks_ai_settings_page() {
 							<p class="description">
 								<?php
 								/* translators: %s: link to the DrTalks API keys page (drtalks.ai/api-keys). */
-								echo wp_kses_post( sprintf( __( 'Copy this exactly from %s.', 'drtalks-ai' ), $api_keys_link ) );
+								echo wp_kses_post( sprintf( __( 'Paste it exactly as shown on %s.', 'drtalks-ai' ), $api_keys_link ) );
 								?>
 							</p>
 						</td>
@@ -372,7 +427,7 @@ function drtalks_ai_settings_page() {
 								echo wp_kses_post(
 									sprintf(
 										/* translators: 1: link to the DrTalks API keys page, 2: "http://", 3: "https://", 4: "www.". */
-										__( 'Copy the <strong>Website URL</strong> shown next to your widget on %1$s. You can paste the full URL — the plugin will automatically strip %2$s, %3$s, and %4$s for you.', 'drtalks-ai' ),
+										__( 'Paste the <strong>Website URL</strong> shown on %1$s. A full URL is fine. The plugin keeps only the domain and removes %2$s, %3$s, %4$s and anything after the domain. It has to match the domain this site runs on, or the chat will not load.', 'drtalks-ai' ),
 										$api_keys_link,
 										'<code>http://</code>',
 										'<code>https://</code>',
@@ -402,7 +457,7 @@ function drtalks_ai_settings_page() {
 							<p class="description">
 								<?php
 								/* translators: %s: the word "defer" formatted as code. */
-								echo wp_kses_post( sprintf( __( '%s lets the page load first and then fetches the widget in the background, which is better for page speed. Only uncheck this if you have a specific reason to.', 'drtalks-ai' ), '<code>defer</code>' ) );
+								echo wp_kses_post( sprintf( __( '%s lets your page load first and brings in the chat afterward, which is better for page speed. Leave it on unless you have a specific reason to turn it off.', 'drtalks-ai' ), '<code>defer</code>' ) );
 								?>
 							</p>
 						</td>
@@ -412,9 +467,9 @@ function drtalks_ai_settings_page() {
 
 				<!-- ─ Exclusions ───────────────────────────────────────────── -->
 				<hr style="margin:24px 0;">
-				<h3 style="margin-top:0;"><?php esc_html_e( 'Hide widget on specific pages', 'drtalks-ai' ); ?></h3>
+				<h3 style="margin-top:0;"><?php esc_html_e( 'Hide the chat on specific pages', 'drtalks-ai' ); ?></h3>
 				<p style="color:#555;margin-bottom:16px;">
-					<?php esc_html_e( "The widget loads on every page by default. Use the options below to prevent it from appearing on pages where it isn't appropriate.", 'drtalks-ai' ); ?>
+					<?php esc_html_e( "The chat shows on every page by default. Use these options to keep it off pages where it doesn't belong.", 'drtalks-ai' ); ?>
 				</p>
 
 				<table class="form-table" role="presentation" style="margin-top:0;">
@@ -434,7 +489,7 @@ function drtalks_ai_settings_page() {
 							</label>
 							<?php endforeach; ?>
 							<p class="description" style="margin-top:8px;">
-								<?php echo wp_kses_post( __( 'Tick any page types where the chat widget should <strong>not</strong> appear.', 'drtalks-ai' ) ); ?>
+								<?php echo wp_kses_post( __( 'Tick the page types where the chat should <strong>not</strong> appear.', 'drtalks-ai' ) ); ?>
 							</p>
 						</td>
 					</tr>
@@ -455,14 +510,15 @@ function drtalks_ai_settings_page() {
 								<?php
 								echo wp_kses_post(
 									sprintf(
-										/* translators: 1: example full URL, 2: example path, 3: wildcard character, 4: example wildcard rule, 5: first example matched path, 6: second example matched path. */
-										__( 'Enter one URL or path per line. You can use a full URL (%1$s) or just the path (%2$s). Trailing slashes are ignored.<br>Use %3$s as a wildcard to match any sub-path — for example %4$s will hide the widget on %5$s, %6$s, and so on.', 'drtalks-ai' ),
+										/* translators: 1: example full URL, 2: example path, 3: wildcard character, 4: example wildcard rule, 5: first example matched path, 6: second example matched path, 7: example rule with a query string. */
+										__( 'Enter one URL or path per line. You can use a full URL (%1$s) or just the path (%2$s). Capital letters and trailing slashes are ignored.<br>Use %3$s as a wildcard to match any sub-path. For example, %4$s hides the chat on %5$s, %6$s, and so on.<br>A rule with a query string, such as %7$s, only matches pages that have it.', 'drtalks-ai' ),
 										'<code>https://yoursite.com/contact/</code>',
 										'<code>/contact/</code>',
 										'<code>*</code>',
 										'<code>/my-account/*</code>',
 										'<code>/my-account/orders/</code>',
-										'<code>/my-account/edit-address/</code>'
+										'<code>/my-account/edit-address/</code>',
+										'<code>/shop/?ref=email</code>'
 									)
 								);
 								?>
@@ -477,10 +533,21 @@ function drtalks_ai_settings_page() {
 			</form>
 		</div>
 
+		<!-- ─ Step 3: connect a store ─────────────────────────────────────── -->
+		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 0;">
+			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 3: Connect your store (optional)', 'drtalks-ai' ); ?></h2>
+			<p style="margin:0;">
+				<?php
+				/* translators: %s: link to the DrTalks website (drtalks.ai). */
+				echo wp_kses_post( sprintf( __( 'If you sell products through Shopify, Fullscript or GetHealthy.store, connect your store under <strong>Integrations</strong> in your DrTalks AI dashboard at %s. The chat can then recommend your products and send visitors to your store to buy them.', 'drtalks-ai' ), $home_link ) );
+				?>
+			</p>
+		</div>
+
 		<?php if ( $ready ) : ?>
 		<!-- ─ Preview ─────────────────────────────────────────────────────── -->
 		<div style="background:#f6f7f7;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 24px;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( "Preview — code added to your site's <head>", 'drtalks-ai' ); ?></h2>
+			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( "Preview: the code added to your site's <head>", 'drtalks-ai' ); ?></h2>
 			<pre style="background:#1e1e1e;color:#d4d4d4;padding:16px;border-radius:4px;overflow-x:auto;font-size:13px;line-height:1.6;margin:0;"><?php
 $defer_preview = $defer ? "\n        defer" : '';
 echo esc_html(
@@ -494,7 +561,7 @@ echo esc_html(
 );
 			?></pre>
 			<p style="margin:10px 0 0;color:#666;font-size:13px;">
-				<?php echo wp_kses_post( __( 'This widget is currently <strong>active</strong> on your site.', 'drtalks-ai' ) ); ?>
+				<?php echo wp_kses_post( __( 'The plugin adds this for you. You do not need to paste it anywhere.', 'drtalks-ai' ) ); ?>
 			</p>
 		</div>
 		<?php endif; ?>

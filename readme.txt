@@ -1,6 +1,6 @@
-=== DrTalks AI ===
+=== DrTalks AI: AI Chat Assistant for Your Website ===
 Contributors: drtalkstech
-Tags: chat, chatbot, ai, widget, live chat
+Tags: chatbot, ai chatbot, ai assistant, chat widget, product recommendations
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.0
@@ -8,51 +8,112 @@ Stable tag: 1.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Adds the DrTalks AI chat widget to your website.
+AI chat assistant that answers visitor questions from your website content and recommends products from your connected store.
 
 == Description ==
 
-DrTalks AI adds the DrTalks AI chat widget to the pages of your WordPress site. Enter the Widget ID and website domain from your DrTalks account and the plugin loads the widget script on the front end of your site.
+DrTalks AI puts a chat assistant on your WordPress site that knows your content and your store. Visitors ask a question in their own words and get an answer drawn from your pages. When the answer involves something you sell, the assistant shows the product and sends them to your store to buy it.
 
-Features:
+It was built with health practitioners and experts in mind, for practices that publish a lot of content and sell supplements or other products alongside it.
 
-* Simple setup: paste your Widget ID and website domain under Settings → DrTalks AI.
-* Optional `defer` loading (on by default) so the widget does not hold up page rendering.
-* Hide the widget on specific page types: homepage, search results, 404 pages, the login page, the blog index, archives and feeds.
-* When WooCommerce is active, you can also hide it on the cart, checkout, My Account and order-confirmation pages.
-* Hide the widget on specific URLs or paths, with `*` wildcards for sub-paths (for example `/my-account/*`).
+= Connect your store =
 
-A DrTalks account and Widget ID are required. The widget itself is provided by the DrTalks service; see the External services section below.
+Link your store in your DrTalks AI dashboard and the assistant learns your catalog. Visitors who ask about a product, a protocol or what you recommend get an answer with the product and a link straight to its page in your store.
+
+* Works with Shopify, Fullscript and GetHealthy.store.
+* Your catalog stays in sync, so the assistant recommends what you sell today.
+* Visitors buy on your store. The chat sends them to the product page and your store handles checkout.
+* Purchase tracking shows which orders started in a chat.
+
+= What your visitors get =
+
+* Answers at any hour, based on your pages, articles and FAQs.
+* A link to the right page in each answer, so they don't have to dig through menus.
+* Suggested questions to start from, written by you or generated from your content.
+
+= What you control =
+
+* The content. DrTalks AI reads your website and builds a knowledge base from it. You can add documents and extra pages of your own.
+* The goal. Choose what the assistant leans toward: recommending your products, sending people to your booking page, answering questions, or pointing to your articles and guides.
+* The look. Set the colors, welcome message and position in your DrTalks AI dashboard.
+* Where it appears. Hide the chat on any page from the plugin settings.
+
+= What the plugin does =
+
+The plugin connects your WordPress site to your DrTalks AI account. You paste in two values and it loads the chat on your site. There are no theme files to edit.
+
+* Setup takes two fields: your Widget ID and your website domain.
+* The script loads with `defer` by default, so it doesn't hold up your page.
+* Hide the chat on the homepage, search results, 404 pages, the blog index or archives.
+* With WooCommerce active, hide it on the cart, checkout, My Account and order confirmation pages.
+* Hide it on specific URLs or paths, with `*` wildcards for sub-paths (for example `/my-account/*`).
+
+= What you need =
+
+A DrTalks AI account with an active subscription. Sign up at drtalks.ai. The chat itself is provided by the DrTalks service, which is described in the External services section below.
 
 == Installation ==
 
-1. Upload the `drtalks-ai` folder to `/wp-content/plugins/`, or install the plugin from the Plugins → Add New screen.
-2. Activate the plugin through the Plugins screen in WordPress.
-3. Go to Settings → DrTalks AI.
-4. Log in to your DrTalks account at drtalks.ai, open drtalks.ai/api-keys, and copy your Widget ID and Website URL.
-5. Paste them into the settings page and click Save Settings.
+1. In your WordPress admin, go to Plugins → Add New, search for "DrTalks AI", then install and activate it.
+2. Log in to your DrTalks AI account at drtalks.ai and open drtalks.ai/api-keys.
+3. Copy the Widget ID and Website URL listed for your site.
+4. In WordPress, go to Settings → DrTalks AI, paste both values and click Save Settings.
+5. Open your site in a new tab. The chat button appears in the corner.
+6. To recommend your products, connect your store under Integrations in your DrTalks AI dashboard.
 
 == Frequently Asked Questions ==
 
+= Do I need a DrTalks AI account? =
+
+Yes. The plugin connects your site to the DrTalks AI service, which needs an account and an active subscription. You can sign up at drtalks.ai.
+
+= Can the assistant recommend my products? =
+
+Yes. Connect your Shopify, Fullscript or GetHealthy.store store in your DrTalks AI dashboard. The assistant learns your catalog and includes the right product, with a link to your store, when a visitor asks about it.
+
+= Can visitors buy inside the chat? =
+
+No. The chat links to the product page in your store, and the purchase happens there.
+
+= Does it work with a WooCommerce store? =
+
+Not yet. Store connections are available for Shopify, Fullscript and GetHealthy.store. On a WooCommerce site the assistant still answers questions from your content, and you can hide it on your cart, checkout and account pages.
+
+= Where do the answers come from? =
+
+From your own content. DrTalks AI reads your website and builds a knowledge base from your pages, posts and FAQs. You can add more content to that knowledge base from your dashboard.
+
+= Can I decide what the assistant focuses on? =
+
+Yes. In your DrTalks AI dashboard you set the goal, such as recommending your products, sending visitors to your booking page, answering questions about your services, or pointing people to your articles.
+
+= Will it slow down my site? =
+
+The script loads with `defer` by default, which lets your page render first and loads the chat afterward.
+
 = Where do I find my Widget ID? =
 
-Log in to your DrTalks account and open drtalks.ai/api-keys. The Widget ID is listed next to your website and looks like `widget_yoursite-com_xxxxxxxx`.
+Log in at drtalks.ai and open drtalks.ai/api-keys. The Widget ID is listed next to your website and looks like `widget_yoursite-com_xxxxxxxx`.
 
 = Do I need to enter http:// or www. in the domain field? =
 
-No. You can paste the full website URL; the plugin removes `http://`, `https://`, `www.` and trailing slashes when you save.
+No. Paste the full website URL if you like. The plugin keeps only the domain when you save, and removes `http://`, `https://`, `www.` and anything after the domain.
 
-= The widget is not showing. What should I check? =
+= The chat isn't showing. What should I check? =
 
-The widget only loads after both a Widget ID and a website domain have been saved. Also check that the page you are viewing is not excluded by a page-type or URL rule on the settings page.
+Check that both the Widget ID and the website domain are saved, and that the domain matches the one your site runs on. Then check that the page you're viewing isn't hidden by a page type or URL rule in the plugin settings.
 
-= How do I hide the widget on certain pages? =
+= How do I hide the chat on certain pages? =
 
-On the settings page, tick the page types to exclude, or list URLs or paths (one per line) in the Specific URLs box. Use `*` as a wildcard to match any sub-path, for example `/my-account/*`.
+On the settings page, tick the page types to hide it on, or list URLs or paths (one per line) in the Specific URLs box. Use `*` as a wildcard to match any sub-path, for example `/my-account/*`.
 
 = What happens to my settings if I delete the plugin? =
 
-They are kept. Deleting the plugin from the Plugins screen removes only its files; your saved settings stay in your database, so if you reinstall the plugin they are picked up again. Deactivating it also keeps them.
+They're kept. Deleting the plugin removes only its files, so your settings are picked up again if you reinstall. Deactivating keeps them too.
+
+= Where can I get help? =
+
+Setup guides are at drtalks.ai/docs. For anything else, email support@drtalks.com.
 
 == External services ==
 
