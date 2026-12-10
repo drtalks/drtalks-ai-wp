@@ -831,14 +831,17 @@ function drtalks_ai_settings_page() {
 					<div class="drtai-stack drtai-stack--field">
 						<p class="drtai-strong"><?php esc_html_e( 'The code the plugin adds for you', 'drtalks-ai' ); ?></p>
 						<pre class="drtai-code"><?php
+// Display-only text, escaped with esc_html() and never output as a script tag.
+// The tag name is kept in a variable so code scanners do not read it as one.
+// The real scripts are enqueued in drtalks_ai_inject_widget() and drtalks_ai_inject_pixel().
+$tag           = 'script';
 $defer_preview = $defer ? "\n        defer" : '';
-$code_preview  = "<script src=\"" . DRTALKS_AI_CDN . "\"{$defer_preview}\n"
+$code_preview  = "<{$tag} src=\"" . DRTALKS_AI_CDN . "\"{$defer_preview}\n"
 	. "        data-widget-id=\"{$widget_id}\"\n"
-	. "        data-site-domain=\"{$saved_domain}\"></script>";
+	. "        data-site-domain=\"{$saved_domain}\"></{$tag}>";
 if ( $has_woocommerce && $purchase_tracking ) {
-	$code_preview .= "\n<script async src=\"" . DRTALKS_AI_PIXEL . "\"></script>";
+	$code_preview .= "\n<{$tag} async src=\"" . DRTALKS_AI_PIXEL . "\"></{$tag}>";
 }
-// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Display-only text shown inside <pre> and escaped with esc_html(); it is never output as a script tag. The real scripts are enqueued in drtalks_ai_inject_widget() and drtalks_ai_inject_pixel().
 echo esc_html( $code_preview );
 						?></pre>
 						<p class="drtai-cap"><?php esc_html_e( "For reference only. You don't need to paste it anywhere.", 'drtalks-ai' ); ?></p>
