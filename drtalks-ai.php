@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       DrTalks AI: AI Chat Assistant for Your Website
  * Description:       AI chat assistant that answers visitor questions from your website content and recommends products from your connected store.
- * Version:           1.0.1
+ * Version:           1.1.0
  * Requires at least: 6.4
  * Requires PHP:      7.0
  * Author:            DrTalks
@@ -20,26 +20,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-define( 'DRTALKS_AI_OPTION', 'drtalks_ai_chat_settings' );
+define( 'DRTALKS_AI_VERSION', '1.1.0' );
+define( 'DRTALKS_AI_OPTION',  'drtalks_ai_chat_settings' );
+define( 'DRTALKS_AI_APP',     'https://drtalks.ai' );
 define( 'DRTALKS_AI_CDN',    'https://cdn.drtalks.ai/v1_0_4/drtalks-doctors-widget.min.js' );
 define( 'DRTALKS_AI_HANDLE', 'drtalks-ai-widget' );
+define( 'DRTALKS_AI_PIXEL',        'https://drtalks.ai/dtai-pixel.js' );
+define( 'DRTALKS_AI_PIXEL_HANDLE', 'drtalks-ai-pixel' );
 
 // ─── Page-type exclusion definitions ─────────────────────────────────────────
 
 function drtalks_ai_exclusion_types() {
 	$types = [
-		'front_page' => __( 'Homepage (front page)', 'drtalks-ai' ),
-		'search'     => __( 'Search results pages', 'drtalks-ai' ),
-		'404'        => __( '404 Not Found pages', 'drtalks-ai' ),
-		'blog'       => __( 'Blog / posts index page', 'drtalks-ai' ),
-		'archive'    => __( 'Archive pages (categories, tags, dates, authors)', 'drtalks-ai' ),
+		'front_page' => __( 'Homepage', 'drtalks-ai' ),
+		'search'     => __( 'Search results', 'drtalks-ai' ),
+		'blog'       => __( 'Blog index', 'drtalks-ai' ),
+		'archive'    => __( 'Archives (categories, tags, dates, authors)', 'drtalks-ai' ),
+		'404'        => __( '404 pages', 'drtalks-ai' ),
 	];
 
 	if ( class_exists( 'WooCommerce' ) ) {
-		$types['wc_cart']     = __( 'WooCommerce: Cart', 'drtalks-ai' );
-		$types['wc_checkout'] = __( 'WooCommerce: Checkout', 'drtalks-ai' );
-		$types['wc_account']  = __( 'WooCommerce: My Account', 'drtalks-ai' );
-		$types['wc_thankyou'] = __( 'WooCommerce: Order confirmation (thank you)', 'drtalks-ai' );
+		$types['wc_cart']     = __( 'Cart', 'drtalks-ai' );
+		$types['wc_checkout'] = __( 'Checkout', 'drtalks-ai' );
+		$types['wc_account']  = __( 'My Account', 'drtalks-ai' );
+		$types['wc_thankyou'] = __( 'Order confirmation', 'drtalks-ai' );
 	}
 
 	return $types;
@@ -104,6 +108,137 @@ function drtalks_ai_script_attributes( $attributes ) {
 	}
 
 	return $attributes;
+}
+
+// ─── Front end: WooCommerce purchase tracking ─────────────────────────────────
+
+add_action( 'wp_enqueue_scripts', 'drtalks_ai_inject_pixel' );
+
+/**
+ * Whether purchase tracking should run: WooCommerce is active, the chat is set
+ * up, and the setting has not been switched off. On by default.
+ *
+ * @param array $options Saved plugin settings.
+ * @return bool
+ */
+function drtalks_ai_purchase_tracking_enabled( $options ) {
+	if ( ! class_exists( 'WooCommerce' ) ) {
+		return false;
+	}
+
+	if ( empty( $options['widget_id'] ) || empty( $options['site_domain'] ) ) {
+		return false;
+	}
+
+	return ! isset( $options['purchase_tracking'] ) || ! empty( $options['purchase_tracking'] );
+}
+
+/**
+ * Loads the DrTalks purchase-tracking pixel on a WooCommerce store.
+ *
+ * The pixel goes on every front-end page, including cart and checkout, so a
+ * visitor sent over by the chat is remembered through to the order. The "hide
+ * the chat" rules do not apply here: they hide the chat, not the tracking.
+ * On the order confirmation page the order is also reported to DrTalks.
+ */
+function drtalks_ai_inject_pixel() {
+	$options = get_option( DRTALKS_AI_OPTION, [] );
+
+	if ( ! drtalks_ai_purchase_tracking_enabled( $options ) ) {
+		return;
+	}
+
+	$order = drtalks_ai_get_confirmed_order();
+
+	// The purchase call needs the pixel to have run first, so on the order
+	// confirmation page it loads in order instead of async.
+	wp_enqueue_script(
+		DRTALKS_AI_PIXEL_HANDLE,
+		DRTALKS_AI_PIXEL,
+		[],
+		null, // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion -- Same URL as the snippet in the DrTalks AI dashboard, which has no version; drtalks.ai controls caching of this file.
+		$order ? [ 'in_footer' => true ] : [ 'strategy' => 'async' ]
+	);
+
+	if ( $order ) {
+		wp_add_inline_script(
+			DRTALKS_AI_PIXEL_HANDLE,
+			'if(window.drtalksPixel&&window.drtalksPixel.purchase){window.drtalksPixel.purchase(' . wp_json_encode( drtalks_ai_order_payload( $order ) ) . ');}'
+		);
+	}
+}
+
+/**
+ * Returns the order shown on the WooCommerce order confirmation page.
+ *
+ * Null on any other page, when the order key in the URL does not match the
+ * order, or when the order failed, was cancelled or was refunded.
+ *
+ * @return WC_Order|null
+ */
+function drtalks_ai_get_confirmed_order() {
+	if ( ! function_exists( 'is_order_received_page' ) || ! function_exists( 'wc_get_order' ) || ! is_order_received_page() ) {
+		return null;
+	}
+
+	$order_id = absint( get_query_var( 'order-received' ) );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: WooCommerce puts the order key in this URL, and it is compared to the order's own key below.
+	$order_key = isset( $_GET['key'] ) ? sanitize_text_field( wp_unslash( $_GET['key'] ) ) : '';
+
+	if ( ! $order_id || '' === $order_key ) {
+		return null;
+	}
+
+	$order = wc_get_order( $order_id );
+
+	if ( ! $order instanceof WC_Order || ! hash_equals( (string) $order->get_order_key(), $order_key ) ) {
+		return null;
+	}
+
+	if ( $order->has_status( [ 'failed', 'cancelled', 'refunded' ] ) ) {
+		return null;
+	}
+
+	return $order;
+}
+
+/**
+ * Builds the data passed to drtalksPixel.purchase() for an order.
+ *
+ * No customer details: order number, total, currency and the line items only.
+ *
+ * @param WC_Order $order The order.
+ * @return array
+ */
+function drtalks_ai_order_payload( $order ) {
+	$items = [];
+
+	foreach ( $order->get_items() as $item ) {
+		if ( ! $item instanceof WC_Order_Item_Product ) {
+			continue;
+		}
+
+		$product = $item->get_product();
+		$sku     = $product ? (string) $product->get_sku() : '';
+
+		// Products without a SKU are sent by their WooCommerce product ID.
+		if ( '' === $sku ) {
+			$sku = (string) ( $item->get_variation_id() ? $item->get_variation_id() : $item->get_product_id() );
+		}
+
+		$items[] = [
+			'sku'   => $sku,
+			'qty'   => (int) $item->get_quantity(),
+			'price' => (float) $order->get_item_total( $item, false, true ),
+		];
+	}
+
+	return [
+		'orderId'  => (string) $order->get_order_number(),
+		'total'    => (float) $order->get_total(),
+		'currency' => (string) $order->get_currency(),
+		'items'    => $items,
+	];
 }
 
 function drtalks_ai_is_excluded( $options ) {
@@ -252,6 +387,17 @@ function drtalks_ai_sanitize( $input ) {
 
 	$clean['defer_script'] = ! empty( $input['defer_script'] ) ? '1' : '';
 
+	// Purchase tracking – the checkbox is only on the form while WooCommerce is active.
+	// Without WooCommerce, keep what was saved so the choice survives a deactivation.
+	if ( class_exists( 'WooCommerce' ) ) {
+		$clean['purchase_tracking'] = ! empty( $input['purchase_tracking'] ) ? '1' : '';
+	} else {
+		$previous = get_option( DRTALKS_AI_OPTION, [] );
+		if ( is_array( $previous ) && isset( $previous['purchase_tracking'] ) ) {
+			$clean['purchase_tracking'] = ! empty( $previous['purchase_tracking'] ) ? '1' : '';
+		}
+	}
+
 	// Excluded page types – whitelist against known keys
 	$allowed_types         = array_keys( drtalks_ai_exclusion_types() );
 	$submitted_types       = isset( $input['exclude_types'] ) && is_array( $input['exclude_types'] )
@@ -284,6 +430,67 @@ function drtalks_ai_action_links( $links ) {
 	return $links;
 }
 
+// ─── Admin: helpers ───────────────────────────────────────────────────────────
+
+/**
+ * The domain this WordPress site runs on: lowercase, no www.
+ *
+ * @return string
+ */
+function drtalks_ai_this_site_domain() {
+	$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+	return strtolower( preg_replace( '#^www\.#i', '', $host ) );
+}
+
+/**
+ * Link to a page of this site's own area in the DrTalks AI dashboard.
+ *
+ * DrTalks AI builds a site's ID from its domain by replacing everything that is
+ * not a letter or number with a dash (yoursite.com becomes yoursite-com).
+ *
+ * @param string $domain Website domain, already without protocol and www.
+ * @param string $path   Page inside the site's area, such as "setup/docs".
+ * @return string
+ */
+function drtalks_ai_dashboard_url( $domain, $path ) {
+	$site_id = preg_replace( '/[^a-z0-9]/', '-', strtolower( trim( (string) $domain ) ) );
+
+	if ( '' === $site_id ) {
+		return DRTALKS_AI_APP;
+	}
+
+	return DRTALKS_AI_APP . '/sites/' . $site_id . '/' . ltrim( $path, '/' );
+}
+
+/**
+ * Prints settings as hidden fields, so a form that shows only some of the
+ * settings does not wipe the rest when it saves.
+ *
+ * @param array $values Setting key => value (string or list of strings).
+ */
+function drtalks_ai_hidden_fields( $values ) {
+	foreach ( $values as $key => $value ) {
+		if ( is_array( $value ) ) {
+			foreach ( $value as $item ) {
+				printf(
+					'<input type="hidden" name="%1$s[%2$s][]" value="%3$s" />',
+					esc_attr( DRTALKS_AI_OPTION ),
+					esc_attr( $key ),
+					esc_attr( $item )
+				);
+			}
+			continue;
+		}
+
+		printf(
+			'<input type="hidden" name="%1$s[%2$s]" value="%3$s" />',
+			esc_attr( DRTALKS_AI_OPTION ),
+			esc_attr( $key ),
+			esc_attr( $value )
+		);
+	}
+}
+
 // ─── Admin: settings page ─────────────────────────────────────────────────────
 
 add_action( 'admin_menu', 'drtalks_ai_add_menu' );
@@ -298,274 +505,434 @@ function drtalks_ai_add_menu() {
 	);
 }
 
+add_action( 'admin_enqueue_scripts', 'drtalks_ai_admin_assets' );
+
+/**
+ * Loads the settings screen styles, on that screen only.
+ *
+ * @param string $hook Current admin page hook.
+ */
+function drtalks_ai_admin_assets( $hook ) {
+	if ( 'settings_page_drtalks-ai' !== $hook ) {
+		return;
+	}
+
+	wp_enqueue_style( 'drtalks-ai-admin', plugins_url( 'admin/css/admin.css', __FILE__ ), [], DRTALKS_AI_VERSION );
+}
+
 function drtalks_ai_settings_page() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		return;
 	}
 
-	$options   = get_option( DRTALKS_AI_OPTION, [] );
-	$widget_id = isset( $options['widget_id'] ) ? $options['widget_id'] : '';
+	$options      = get_option( DRTALKS_AI_OPTION, [] );
+	$widget_id    = isset( $options['widget_id'] ) ? $options['widget_id'] : '';
+	$saved_domain = isset( $options['site_domain'] ) ? $options['site_domain'] : '';
+	$this_domain  = drtalks_ai_this_site_domain();
 
-	// Default to the current site's hostname when the domain has never been saved
-	if ( ! empty( $options['site_domain'] ) ) {
-		$domain = $options['site_domain'];
-	} else {
-		$host   = wp_parse_url( get_site_url(), PHP_URL_HOST );
-		$host   = preg_replace( '#^www\.#i', '', $host );
-		$domain = $host ? strtolower( $host ) : '';
+	// Default to this site's domain when the domain has never been saved
+	$domain = '' !== $saved_domain ? $saved_domain : $this_domain;
+
+	// Default defer and purchase tracking to on when they have never been saved
+	$defer             = isset( $options['defer_script'] ) ? ! empty( $options['defer_script'] ) : true;
+	$has_woocommerce   = class_exists( 'WooCommerce' );
+	$purchase_tracking = isset( $options['purchase_tracking'] ) ? ! empty( $options['purchase_tracking'] ) : true;
+	$excluded_types    = isset( $options['exclude_types'] ) && is_array( $options['exclude_types'] ) ? $options['exclude_types'] : [];
+	$exclude_urls      = isset( $options['exclude_urls'] ) ? $options['exclude_urls'] : '';
+
+	$ready    = '' !== $widget_id && '' !== $saved_domain;
+	$mismatch = $ready && '' !== $this_domain && $saved_domain !== $this_domain;
+
+	$docs_link = '<a href="' . esc_url( drtalks_ai_dashboard_url( $domain, 'setup/docs' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Installation Docs', 'drtalks-ai' ) . '</a>';
+
+	// Every setting as it stands now, for forms that show only part of them.
+	$current = [
+		'widget_id'     => $widget_id,
+		'site_domain'   => $domain,
+		'defer_script'  => $defer ? '1' : '',
+		'exclude_types' => $excluded_types,
+		'exclude_urls'  => $exclude_urls,
+	];
+	if ( $has_woocommerce ) {
+		$current['purchase_tracking'] = $purchase_tracking ? '1' : '';
 	}
 
-	// Default defer to true when the option has never been saved
-	$defer          = isset( $options['defer_script'] ) ? ! empty( $options['defer_script'] ) : true;
-	$ready          = ! empty( $widget_id ) && ! empty( $domain );
-	$excluded_types = isset( $options['exclude_types'] ) && is_array( $options['exclude_types'] ) ? $options['exclude_types'] : [];
-	$exclude_urls   = isset( $options['exclude_urls'] ) ? $options['exclude_urls'] : '';
-
-	$home_link     = '<a href="https://drtalks.ai" target="_blank" rel="noopener">drtalks.ai</a>';
-	$api_keys_link = '<a href="https://drtalks.ai/api-keys" target="_blank" rel="noopener">drtalks.ai/api-keys</a>';
+	$name = DRTALKS_AI_OPTION;
 
 	?>
-	<div class="wrap" id="drtalks-ai-wrap">
+	<div class="wrap drtai" id="drtalks-ai-wrap">
 
-		<h1><?php esc_html_e( 'DrTalks AI Settings', 'drtalks-ai' ); ?></h1>
-
-		<p style="max-width:640px;color:#555;">
-			<?php echo wp_kses_post( __( 'DrTalks AI adds a chat assistant to your site that answers visitor questions from your content and recommends products from your connected store. To turn it on, paste in two values from your DrTalks AI account: your <strong>Widget ID</strong> and your <strong>website domain</strong>.', 'drtalks-ai' ) ); ?>
-		</p>
+		<header class="drtai-head">
+			<div>
+				<h1 class="drtai-h1"><?php esc_html_e( 'DrTalks AI', 'drtalks-ai' ); ?></h1>
+				<p class="drtai-lead"><?php esc_html_e( 'The chat assistant on your site.', 'drtalks-ai' ); ?></p>
+			</div>
+			<a class="drtai-btn" href="<?php echo esc_url( drtalks_ai_dashboard_url( $domain, 'overview' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Open my DrTalks AI dashboard', 'drtalks-ai' ); ?></a>
+		</header>
 
 		<?php settings_errors( DRTALKS_AI_OPTION ); ?>
 
-		<?php if ( $ready ) : ?>
-		<div class="notice notice-info is-dismissible">
-			<p><?php echo wp_kses_post( __( 'The chat is <strong>active</strong> on your site. It shows on every page except the ones you hide below.', 'drtalks-ai' ) ); ?></p>
+		<?php if ( ! $ready ) : ?>
+
+		<!-- ─ Status: not connected ───────────────────────────────────────── -->
+		<section class="drtai-card drtai-status" aria-label="<?php esc_attr_e( 'Status', 'drtalks-ai' ); ?>">
+			<span class="drtai-status-icon" aria-hidden="true"></span>
+			<div class="drtai-status-text">
+				<h2 class="drtai-h3"><?php esc_html_e( "The chat isn't on yet", 'drtalks-ai' ); ?></h2>
+				<p class="drtai-cap"><?php esc_html_e( 'Paste your Widget ID and website domain below, then save. Nothing loads on your site until both are saved.', 'drtalks-ai' ); ?></p>
+			</div>
+		</section>
+
+		<div class="drtai-cols">
+			<form class="drtai-main" method="post" action="options.php">
+				<?php
+				settings_fields( DRTALKS_AI_OPTION );
+				drtalks_ai_hidden_fields( array_diff_key( $current, [ 'widget_id' => 1, 'site_domain' => 1 ] ) );
+				?>
+
+				<!-- ─ Connect ─────────────────────────────────────────────── -->
+				<section class="drtai-card drtai-stack">
+					<div>
+						<h2 class="drtai-h2"><?php esc_html_e( 'Connect Your DrTalks AI Account', 'drtalks-ai' ); ?></h2>
+						<p class="drtai-cap" style="margin-top:4px;"><?php esc_html_e( 'Two values from your account turn the chat on. It takes about a minute.', 'drtalks-ai' ); ?></p>
+					</div>
+					<ol class="drtai-steps">
+						<li>
+							<span>
+							<?php
+							/* translators: %s: link to the DrTalks AI website (drtalks.ai). */
+							echo wp_kses_post( sprintf( __( 'Log in to your DrTalks AI account at %s.', 'drtalks-ai' ), '<a href="' . esc_url( DRTALKS_AI_APP ) . '" target="_blank" rel="noopener">drtalks.ai</a>' ) );
+							?>
+							</span>
+						</li>
+						<li>
+							<span>
+							<?php
+							/* translators: %s: link to the Installation Docs page of the DrTalks AI dashboard. */
+							echo wp_kses_post( sprintf( __( 'Open %s in your dashboard and copy the <strong>Widget ID</strong> and <strong>Website URL</strong>.', 'drtalks-ai' ), $docs_link ) );
+							?>
+							</span>
+						</li>
+						<li><span><?php esc_html_e( 'Paste both below and save.', 'drtalks-ai' ); ?></span></li>
+					</ol>
+					<div class="drtai-two">
+						<div class="drtai-stack drtai-stack--field">
+							<label class="drtai-label" for="drtalks_widget_id"><?php esc_html_e( 'Widget ID', 'drtalks-ai' ); ?></label>
+							<input type="text" id="drtalks_widget_id" class="drtai-field drtai-field--full drtai-field--mono" name="<?php echo esc_attr( $name ); ?>[widget_id]" value="<?php echo esc_attr( $widget_id ); ?>" placeholder="widget_yoursite-com_xxxxxxxx" autocomplete="off" />
+						</div>
+						<div class="drtai-stack drtai-stack--field">
+							<label class="drtai-label" for="drtalks_site_domain"><?php esc_html_e( 'Website domain', 'drtalks-ai' ); ?></label>
+							<input type="text" id="drtalks_site_domain" class="drtai-field drtai-field--full" name="<?php echo esc_attr( $name ); ?>[site_domain]" value="<?php echo esc_attr( $domain ); ?>" placeholder="yoursite.com" autocomplete="off" />
+							<p class="drtai-cap"><?php esc_html_e( 'Filled in from this site. Change it only if your account shows a different one.', 'drtalks-ai' ); ?></p>
+						</div>
+					</div>
+					<div class="drtai-row">
+						<button type="submit" class="drtai-btn drtai-btn--pri"><?php esc_html_e( 'Save and turn on the chat', 'drtalks-ai' ); ?></button>
+					</div>
+				</section>
+
+				<p class="drtai-cap">
+					<?php
+					echo esc_html(
+						$has_woocommerce
+							? __( 'Once the chat is on, this page also lets you hide it on certain pages and manage purchase tracking for your WooCommerce store.', 'drtalks-ai' )
+							: __( 'Once the chat is on, this page also lets you hide it on certain pages.', 'drtalks-ai' )
+					);
+					?>
+				</p>
+			</form>
+
+			<aside class="drtai-side">
+				<section class="drtai-card drtai-card--side drtai-stack drtai-stack--tight">
+					<h2 class="drtai-h3"><?php esc_html_e( 'No Account Yet?', 'drtalks-ai' ); ?></h2>
+					<p class="drtai-cap"><?php esc_html_e( 'The chat needs a DrTalks AI account with an active subscription.', 'drtalks-ai' ); ?></p>
+					<div><a class="drtai-btn" href="<?php echo esc_url( DRTALKS_AI_APP ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Sign up at drtalks.ai', 'drtalks-ai' ); ?></a></div>
+				</section>
+				<?php drtalks_ai_help_card( false ); ?>
+			</aside>
 		</div>
+
 		<?php else : ?>
-		<div class="notice notice-warning">
-			<p><?php echo wp_kses_post( __( 'The chat is <strong>not active yet</strong>. Enter your <strong>Widget ID</strong> and <strong>Website Domain</strong> below, then save.', 'drtalks-ai' ) ); ?></p>
-		</div>
+
+		<?php if ( $mismatch ) : ?>
+		<!-- ─ Status: saved domain is not this site's ─────────────────────── -->
+		<section class="drtai-card drtai-status drtai-status--error" aria-label="<?php esc_attr_e( 'Status', 'drtalks-ai' ); ?>">
+			<span class="drtai-status-icon" aria-hidden="true"></span>
+			<div class="drtai-status-text">
+				<h2 class="drtai-h3"><?php esc_html_e( "The domain doesn't match this site", 'drtalks-ai' ); ?></h2>
+				<p class="drtai-cap drtai-break">
+					<?php
+					echo wp_kses_post(
+						sprintf(
+							/* translators: 1: the saved website domain, 2: the domain this site runs on, 3: link to the Developer Mode page of the DrTalks AI dashboard. */
+							__( 'You saved %1$s but this site runs on %2$s. The chat only loads on the domain in your DrTalks AI account, unless you have allowed this one under %3$s.', 'drtalks-ai' ),
+							'<strong>' . esc_html( $saved_domain ) . '</strong>',
+							'<strong>' . esc_html( $this_domain ) . '</strong>',
+							'<a href="' . esc_url( drtalks_ai_dashboard_url( $saved_domain, 'setup/devmode' ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Developer Mode', 'drtalks-ai' ) . '</a>'
+						)
+					);
+					?>
+				</p>
+			</div>
+			<form method="post" action="options.php">
+				<?php
+				settings_fields( DRTALKS_AI_OPTION );
+				drtalks_ai_hidden_fields( array_merge( $current, [ 'site_domain' => $this_domain ] ) );
+				?>
+				<button type="submit" class="drtai-btn"><?php esc_html_e( "Use this site's domain", 'drtalks-ai' ); ?></button>
+			</form>
+		</section>
+		<?php else : ?>
+		<!-- ─ Status: live ────────────────────────────────────────────────── -->
+		<section class="drtai-card drtai-status drtai-status--live" aria-label="<?php esc_attr_e( 'Status', 'drtalks-ai' ); ?>">
+			<span class="drtai-status-icon" aria-hidden="true"></span>
+			<div class="drtai-status-text">
+				<h2 class="drtai-h3"><?php esc_html_e( 'The chat is live on your site', 'drtalks-ai' ); ?></h2>
+				<p class="drtai-cap"><?php esc_html_e( 'Visitors see it on every page except the ones you hide below.', 'drtalks-ai' ); ?></p>
+			</div>
+			<div class="drtai-status-facts">
+				<div>
+					<p class="drtai-eyebrow"><?php esc_html_e( 'Hidden on', 'drtalks-ai' ); ?></p>
+					<p class="drtai-strong"><?php echo esc_html( drtalks_ai_hidden_summary( $excluded_types, $exclude_urls ) ); ?></p>
+				</div>
+				<?php if ( $has_woocommerce ) : ?>
+				<div>
+					<p class="drtai-eyebrow"><?php esc_html_e( 'Purchase tracking', 'drtalks-ai' ); ?></p>
+					<p class="drtai-strong"><?php echo esc_html( $purchase_tracking ? __( 'On', 'drtalks-ai' ) : __( 'Off', 'drtalks-ai' ) ); ?></p>
+				</div>
+				<?php endif; ?>
+			</div>
+			<a class="drtai-btn" href="<?php echo esc_url( home_url( '/' ) ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'View my site', 'drtalks-ai' ); ?></a>
+		</section>
 		<?php endif; ?>
 
-		<!-- ─ Step 1: get credentials ─────────────────────────────────────── -->
-		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:24px 0 0;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 1: Find your Widget ID and website URL', 'drtalks-ai' ); ?></h2>
-			<ol style="margin:0 0 0 18px;padding:0;line-height:1.9;">
-				<li>
-					<?php
-					/* translators: %s: link to the DrTalks website (drtalks.ai). */
-					echo wp_kses_post( sprintf( __( 'Log in to your DrTalks AI account at %s.', 'drtalks-ai' ), $home_link ) );
-					?>
-				</li>
-				<li>
-					<?php
-					/* translators: %s: link to the DrTalks API keys page (drtalks.ai/api-keys). */
-					echo wp_kses_post( sprintf( __( 'Open <strong>%s</strong>.', 'drtalks-ai' ), $api_keys_link ) );
-					?>
-				</li>
-				<li>
-					<?php
-					/* translators: %s: example Widget ID, e.g. widget_yoursite-com_xxxxxxxx. */
-					echo wp_kses_post( sprintf( __( 'Copy the <strong>Widget ID</strong> listed for your website. It looks like %s.', 'drtalks-ai' ), '<code>widget_yoursite-com_xxxxxxxx</code>' ) );
-					?>
-				</li>
-				<li>
-					<?php
-					/* translators: %s: example website URL, e.g. https://yoursite.com. */
-					echo wp_kses_post( sprintf( __( 'Copy the <strong>Website URL</strong> listed next to it. It looks like %s.', 'drtalks-ai' ), '<code>https://yoursite.com</code>' ) );
-					?>
-				</li>
-			</ol>
-		</div>
-
-		<!-- ─ Step 2: settings form ───────────────────────────────────────── -->
-		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 0;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 2: Paste them here', 'drtalks-ai' ); ?></h2>
-
-			<form method="post" action="options.php">
+		<div class="drtai-cols">
+			<form class="drtai-main" method="post" action="options.php">
 				<?php settings_fields( DRTALKS_AI_OPTION ); ?>
 
-				<table class="form-table" role="presentation" style="margin-top:0;">
+				<!-- ─ Connection ──────────────────────────────────────────── -->
+				<section class="drtai-card drtai-stack">
+					<div>
+						<h2 class="drtai-h2"><?php esc_html_e( 'Connection', 'drtalks-ai' ); ?></h2>
+						<p class="drtai-cap" style="margin-top:4px;">
+							<?php
+							/* translators: %s: link to the Installation Docs page of the DrTalks AI dashboard. */
+							echo wp_kses_post( sprintf( __( 'These two values link this site to your DrTalks AI account. Both are on the %s page of your dashboard.', 'drtalks-ai' ), $docs_link ) );
+							?>
+						</p>
+					</div>
+					<div class="drtai-stack drtai-stack--field">
+						<label class="drtai-label" for="drtalks_widget_id"><?php esc_html_e( 'Widget ID', 'drtalks-ai' ); ?></label>
+						<input type="text" id="drtalks_widget_id" class="drtai-field drtai-field--mono" name="<?php echo esc_attr( $name ); ?>[widget_id]" value="<?php echo esc_attr( $widget_id ); ?>" placeholder="widget_yoursite-com_xxxxxxxx" autocomplete="off" />
+						<p class="drtai-cap"><?php esc_html_e( 'Paste it exactly as your dashboard shows it.', 'drtalks-ai' ); ?></p>
+					</div>
+					<div class="drtai-stack drtai-stack--field">
+						<label class="drtai-label" for="drtalks_site_domain"><?php esc_html_e( 'Website domain', 'drtalks-ai' ); ?></label>
+						<input type="text" id="drtalks_site_domain" class="drtai-field" name="<?php echo esc_attr( $name ); ?>[site_domain]" value="<?php echo esc_attr( $domain ); ?>" placeholder="yoursite.com" autocomplete="off" />
+						<p class="drtai-cap"><?php esc_html_e( 'A full link is fine, the plugin keeps only the domain. It has to match the domain this site runs on.', 'drtalks-ai' ); ?></p>
+					</div>
+				</section>
 
-					<tr>
-						<th scope="row">
-							<label for="drtalks_widget_id"><?php esc_html_e( 'Widget ID', 'drtalks-ai' ); ?></label>
-						</th>
-						<td>
-							<input
-								type="text"
-								id="drtalks_widget_id"
-								name="<?php echo esc_attr( DRTALKS_AI_OPTION ); ?>[widget_id]"
-								value="<?php echo esc_attr( $widget_id ); ?>"
-								class="regular-text"
-								placeholder="widget_yoursite-com_xxxxxxxx"
-								autocomplete="off"
-							/>
-							<p class="description">
-								<?php
-								/* translators: %s: link to the DrTalks API keys page (drtalks.ai/api-keys). */
-								echo wp_kses_post( sprintf( __( 'Paste it exactly as shown on %s.', 'drtalks-ai' ), $api_keys_link ) );
-								?>
-							</p>
-						</td>
-					</tr>
+				<!-- ─ Where the chat shows ────────────────────────────────── -->
+				<section class="drtai-card drtai-stack">
+					<div>
+						<h2 class="drtai-h2"><?php esc_html_e( 'Where the Chat Shows', 'drtalks-ai' ); ?></h2>
+						<p class="drtai-cap" style="margin-top:4px;"><?php esc_html_e( 'It shows on every page by default. Tick the places it should stay off.', 'drtalks-ai' ); ?></p>
+					</div>
 
-					<tr>
-						<th scope="row">
-							<label for="drtalks_site_domain"><?php esc_html_e( 'Website Domain', 'drtalks-ai' ); ?></label>
-						</th>
-						<td>
-							<input
-								type="text"
-								id="drtalks_site_domain"
-								name="<?php echo esc_attr( DRTALKS_AI_OPTION ); ?>[site_domain]"
-								value="<?php echo esc_attr( $domain ); ?>"
-								class="regular-text"
-								placeholder="yoursite.com"
-								autocomplete="off"
-							/>
-							<p class="description">
-								<?php
-								echo wp_kses_post(
-									sprintf(
-										/* translators: 1: link to the DrTalks API keys page, 2: "http://", 3: "https://", 4: "www.". */
-										__( 'Paste the <strong>Website URL</strong> shown on %1$s. A full URL is fine. The plugin keeps only the domain and removes %2$s, %3$s, %4$s and anything after the domain. It has to match the domain this site runs on, or the chat will not load.', 'drtalks-ai' ),
-										$api_keys_link,
-										'<code>http://</code>',
-										'<code>https://</code>',
-										'<code>www.</code>'
-									)
-								);
-								?>
-							</p>
-						</td>
-					</tr>
-
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Script loading', 'drtalks-ai' ); ?></th>
-						<td>
-							<label>
-								<input
-									type="checkbox"
-									name="<?php echo esc_attr( DRTALKS_AI_OPTION ); ?>[defer_script]"
-									value="1"
-									<?php checked( $defer, true ); ?>
-								/>
-								<?php
-								/* translators: %s: the word "defer" formatted as code. */
-								echo wp_kses_post( sprintf( __( 'Load script with %s <em>(recommended)</em>', 'drtalks-ai' ), '<code>defer</code>' ) );
-								?>
-							</label>
-							<p class="description">
-								<?php
-								/* translators: %s: the word "defer" formatted as code. */
-								echo wp_kses_post( sprintf( __( '%s lets your page load first and brings in the chat afterward, which is better for page speed. Leave it on unless you have a specific reason to turn it off.', 'drtalks-ai' ), '<code>defer</code>' ) );
-								?>
-							</p>
-						</td>
-					</tr>
-
-				</table>
-
-				<!-- ─ Exclusions ───────────────────────────────────────────── -->
-				<hr style="margin:24px 0;">
-				<h3 style="margin-top:0;"><?php esc_html_e( 'Hide the chat on specific pages', 'drtalks-ai' ); ?></h3>
-				<p style="color:#555;margin-bottom:16px;">
-					<?php esc_html_e( "The chat shows on every page by default. Use these options to keep it off pages where it doesn't belong.", 'drtalks-ai' ); ?>
-				</p>
-
-				<table class="form-table" role="presentation" style="margin-top:0;">
-
-					<tr>
-						<th scope="row"><?php esc_html_e( 'Page types', 'drtalks-ai' ); ?></th>
-						<td>
-							<?php foreach ( drtalks_ai_exclusion_types() as $key => $label ) : ?>
-							<label style="display:block;margin-bottom:6px;">
-								<input
-									type="checkbox"
-									name="<?php echo esc_attr( DRTALKS_AI_OPTION ); ?>[exclude_types][]"
-									value="<?php echo esc_attr( $key ); ?>"
-									<?php checked( in_array( $key, $excluded_types, true ), true ); ?>
-								/>
+					<?php
+					$type_groups = [ 'site' => [], 'store' => [] ];
+					foreach ( drtalks_ai_exclusion_types() as $key => $label ) {
+						$type_groups[ 0 === strpos( $key, 'wc_' ) ? 'store' : 'site' ][ $key ] = $label;
+					}
+					?>
+					<?php foreach ( $type_groups as $group => $types ) : ?>
+						<?php
+						if ( empty( $types ) ) {
+							continue;
+						}
+						?>
+					<fieldset>
+						<legend>
+							<?php if ( 'store' === $group ) : ?>
+								<?php esc_html_e( 'Hide on these store pages', 'drtalks-ai' ); ?> <span class="drtai-pill">WooCommerce</span>
+							<?php else : ?>
+								<?php esc_html_e( 'Hide on these pages', 'drtalks-ai' ); ?>
+							<?php endif; ?>
+						</legend>
+						<div class="drtai-checks">
+							<?php foreach ( $types as $key => $label ) : ?>
+							<label class="drtai-check">
+								<input type="checkbox" name="<?php echo esc_attr( $name ); ?>[exclude_types][]" value="<?php echo esc_attr( $key ); ?>" <?php checked( in_array( $key, $excluded_types, true ), true ); ?> />
 								<?php echo esc_html( $label ); ?>
 							</label>
 							<?php endforeach; ?>
-							<p class="description" style="margin-top:8px;">
-								<?php echo wp_kses_post( __( 'Tick the page types where the chat should <strong>not</strong> appear.', 'drtalks-ai' ) ); ?>
-							</p>
-						</td>
-					</tr>
+						</div>
+					</fieldset>
+					<?php endforeach; ?>
 
-					<tr>
-						<th scope="row">
-							<label for="drtalks_exclude_urls"><?php esc_html_e( 'Specific URLs', 'drtalks-ai' ); ?></label>
-						</th>
-						<td>
-							<textarea
-								id="drtalks_exclude_urls"
-								name="<?php echo esc_attr( DRTALKS_AI_OPTION ); ?>[exclude_urls]"
-								rows="6"
-								class="large-text code"
-								placeholder="/members/&#10;/contact/&#10;https://yoursite.com/some-page/"
-							><?php echo esc_textarea( $exclude_urls ); ?></textarea>
-							<p class="description">
+					<div class="drtai-stack drtai-stack--field">
+						<label class="drtai-label" for="drtalks_exclude_urls"><?php esc_html_e( 'Hide on specific pages', 'drtalks-ai' ); ?></label>
+						<textarea id="drtalks_exclude_urls" class="drtai-field drtai-field--full drtai-field--mono" name="<?php echo esc_attr( $name ); ?>[exclude_urls]" rows="4" placeholder="/members/*&#10;/contact/"><?php echo esc_textarea( $exclude_urls ); ?></textarea>
+						<p class="drtai-cap">
+							<?php
+							echo wp_kses_post(
+								sprintf(
+									/* translators: 1: wildcard ending "/*", 2: example wildcard rule, 3: example rule with a query string. */
+									__( 'One per line. Paste a full link or just the path. End a line with %1$s to cover everything under it, so %2$s hides the chat on every members page. A line with a query string, such as %3$s, only matches pages that have it.', 'drtalks-ai' ),
+									'<code>/*</code>',
+									'<code>/members/*</code>',
+									'<code>/shop/?ref=email</code>'
+								)
+							);
+							?>
+						</p>
+					</div>
+				</section>
+
+				<?php if ( $has_woocommerce ) : ?>
+				<!-- ─ Purchase tracking ───────────────────────────────────── -->
+				<section class="drtai-card drtai-stack">
+					<h2 class="drtai-h2"><?php esc_html_e( 'Purchase Tracking', 'drtalks-ai' ); ?> <span class="drtai-pill">WooCommerce</span></h2>
+					<div class="drtai-switchrow">
+						<div>
+							<label class="drtai-label" for="drtalks_purchase_tracking"><?php esc_html_e( 'Track purchases that start in the chat', 'drtalks-ai' ); ?></label>
+							<p class="drtai-cap"><?php esc_html_e( 'WooCommerce is active on this site, so the plugin can add DrTalks purchase tracking for you. It runs on your store pages, cart and checkout, and reports each order on the order confirmation page. Turn it off any time.', 'drtalks-ai' ); ?></p>
+						</div>
+						<input type="checkbox" role="switch" id="drtalks_purchase_tracking" name="<?php echo esc_attr( $name ); ?>[purchase_tracking]" value="1" <?php checked( $purchase_tracking, true ); ?> />
+					</div>
+					<div class="drtai-tintbox">
+						<p class="drtai-eyebrow"><?php esc_html_e( 'What gets sent for each order', 'drtalks-ai' ); ?></p>
+						<ul class="drtai-facts">
+							<li><?php esc_html_e( 'Order number', 'drtalks-ai' ); ?></li>
+							<li><?php esc_html_e( 'Total and currency', 'drtalks-ai' ); ?></li>
+							<li><?php esc_html_e( 'Products, quantity and price', 'drtalks-ai' ); ?></li>
+						</ul>
+						<p class="drtai-cap"><?php esc_html_e( 'No customer names, emails or addresses. Tracking keeps running on pages where the chat is hidden.', 'drtalks-ai' ); ?></p>
+					</div>
+				</section>
+				<?php endif; ?>
+
+				<!-- ─ Advanced ────────────────────────────────────────────── -->
+				<section class="drtai-card drtai-stack">
+					<h2 class="drtai-h2"><?php esc_html_e( 'Advanced', 'drtalks-ai' ); ?></h2>
+					<div class="drtai-switchrow">
+						<div>
+							<label class="drtai-label" for="drtalks_defer_script"><?php esc_html_e( 'Load the chat after the page', 'drtalks-ai' ); ?></label>
+							<p class="drtai-cap">
 								<?php
-								echo wp_kses_post(
-									sprintf(
-										/* translators: 1: example full URL, 2: example path, 3: wildcard character, 4: example wildcard rule, 5: first example matched path, 6: second example matched path, 7: example rule with a query string. */
-										__( 'Enter one URL or path per line. You can use a full URL (%1$s) or just the path (%2$s). Capital letters and trailing slashes are ignored.<br>Use %3$s as a wildcard to match any sub-path. For example, %4$s hides the chat on %5$s, %6$s, and so on.<br>A rule with a query string, such as %7$s, only matches pages that have it.', 'drtalks-ai' ),
-										'<code>https://yoursite.com/contact/</code>',
-										'<code>/contact/</code>',
-										'<code>*</code>',
-										'<code>/my-account/*</code>',
-										'<code>/my-account/orders/</code>',
-										'<code>/my-account/edit-address/</code>',
-										'<code>/shop/?ref=email</code>'
-									)
-								);
+								/* translators: %s: the word "defer" formatted as code. */
+								echo wp_kses_post( sprintf( __( 'Your page shows first and the chat comes in right after (the script loads with %s). Better for page speed, so leave it on unless something else needs it off.', 'drtalks-ai' ), '<code>defer</code>' ) );
 								?>
 							</p>
-						</td>
-					</tr>
-
-				</table>
-
-				<?php submit_button( __( 'Save Settings', 'drtalks-ai' ) ); ?>
-
-			</form>
-		</div>
-
-		<!-- ─ Step 3: connect a store ─────────────────────────────────────── -->
-		<div style="background:#fff;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 0;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( 'Step 3: Connect your store (optional)', 'drtalks-ai' ); ?></h2>
-			<p style="margin:0;">
-				<?php
-				/* translators: %s: link to the DrTalks website (drtalks.ai). */
-				echo wp_kses_post( sprintf( __( 'If you sell products through Shopify, Fullscript or GetHealthy.store, connect your store under <strong>Integrations</strong> in your DrTalks AI dashboard at %s. The chat can then recommend your products and send visitors to your store to buy them.', 'drtalks-ai' ), $home_link ) );
-				?>
-			</p>
-		</div>
-
-		<?php if ( $ready ) : ?>
-		<!-- ─ Preview ─────────────────────────────────────────────────────── -->
-		<div style="background:#f6f7f7;border:1px solid #ddd;border-radius:6px;padding:20px 24px;max-width:680px;margin:16px 0 24px;">
-			<h2 style="margin-top:0;font-size:16px;"><?php esc_html_e( "Preview: the code added to your site's <head>", 'drtalks-ai' ); ?></h2>
-			<pre style="background:#1e1e1e;color:#d4d4d4;padding:16px;border-radius:4px;overflow-x:auto;font-size:13px;line-height:1.6;margin:0;"><?php
+						</div>
+						<input type="checkbox" role="switch" id="drtalks_defer_script" name="<?php echo esc_attr( $name ); ?>[defer_script]" value="1" <?php checked( $defer, true ); ?> />
+					</div>
+					<div class="drtai-stack drtai-stack--field">
+						<p class="drtai-strong"><?php esc_html_e( 'The code the plugin adds for you', 'drtalks-ai' ); ?></p>
+						<pre class="drtai-code"><?php
 $defer_preview = $defer ? "\n        defer" : '';
-echo esc_html(
-	"<!-- DrTalks Chat Widget -->\n"
-	// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Display-only text shown inside <pre> and escaped with esc_html(); it is never output as a script tag. The real script is enqueued in drtalks_ai_inject_widget().
-	. "<script src=\"" . DRTALKS_AI_CDN . "\"{$defer_preview}\n"
+$code_preview  = "<script src=\"" . DRTALKS_AI_CDN . "\"{$defer_preview}\n"
 	. "        data-widget-id=\"{$widget_id}\"\n"
-	. "        data-site-domain=\"{$domain}\">\n"
-	. "</script>\n"
-	. "<!-- End DrTalks Chat Widget -->"
-);
-			?></pre>
-			<p style="margin:10px 0 0;color:#666;font-size:13px;">
-				<?php echo wp_kses_post( __( 'The plugin adds this for you. You do not need to paste it anywhere.', 'drtalks-ai' ) ); ?>
-			</p>
+	. "        data-site-domain=\"{$saved_domain}\"></script>";
+if ( $has_woocommerce && $purchase_tracking ) {
+	$code_preview .= "\n<script async src=\"" . DRTALKS_AI_PIXEL . "\"></script>";
+}
+// phpcs:ignore WordPress.WP.EnqueuedResources.NonEnqueuedScript -- Display-only text shown inside <pre> and escaped with esc_html(); it is never output as a script tag. The real scripts are enqueued in drtalks_ai_inject_widget() and drtalks_ai_inject_pixel().
+echo esc_html( $code_preview );
+						?></pre>
+						<p class="drtai-cap"><?php esc_html_e( "For reference only. You don't need to paste it anywhere.", 'drtalks-ai' ); ?></p>
+					</div>
+				</section>
+
+				<div class="drtai-row">
+					<button type="submit" class="drtai-btn drtai-btn--pri"><?php esc_html_e( 'Save changes', 'drtalks-ai' ); ?></button>
+					<span class="drtai-cap"><?php esc_html_e( 'Changes go live as soon as you save.', 'drtalks-ai' ); ?></span>
+				</div>
+			</form>
+
+			<aside class="drtai-side">
+				<section class="drtai-card drtai-card--side drtai-stack drtai-stack--tight">
+					<h2 class="drtai-h3"><?php esc_html_e( 'Recommend Your Products', 'drtalks-ai' ); ?></h2>
+					<p class="drtai-cap"><?php esc_html_e( 'Connect your store in your dashboard and the chat can recommend your products and send visitors to your store to buy. Pick where you sell.', 'drtalks-ai' ); ?></p>
+					<div class="drtai-stack" style="gap:8px;">
+						<a class="drtai-btn drtai-btn--wide" href="<?php echo esc_url( drtalks_ai_dashboard_url( $saved_domain, 'integrations/shopify' ) ); ?>" target="_blank" rel="noopener">Shopify</a>
+						<a class="drtai-btn drtai-btn--wide" href="<?php echo esc_url( drtalks_ai_dashboard_url( $saved_domain, 'integrations/fullscript' ) ); ?>" target="_blank" rel="noopener">Fullscript</a>
+						<a class="drtai-btn drtai-btn--wide" href="<?php echo esc_url( drtalks_ai_dashboard_url( $saved_domain, 'integrations/gethealthy' ) ); ?>" target="_blank" rel="noopener">GetHealthy Store</a>
+					</div>
+				</section>
+				<section class="drtai-card drtai-card--side drtai-stack drtai-stack--tight">
+					<h2 class="drtai-h3"><?php esc_html_e( 'Set in Your Dashboard', 'drtalks-ai' ); ?></h2>
+					<p class="drtai-cap"><?php esc_html_e( 'This plugin puts the chat on your site. Everything about how it behaves lives in your DrTalks AI dashboard.', 'drtalks-ai' ); ?></p>
+					<ul class="drtai-list">
+						<li><?php esc_html_e( 'What it knows about your site', 'drtalks-ai' ); ?></li>
+						<li><?php esc_html_e( 'What it leans toward: products, bookings or answers', 'drtalks-ai' ); ?></li>
+						<li><?php esc_html_e( 'Colors, welcome message and position', 'drtalks-ai' ); ?></li>
+						<li><?php esc_html_e( 'Suggested questions', 'drtalks-ai' ); ?></li>
+					</ul>
+				</section>
+				<?php drtalks_ai_help_card( true ); ?>
+			</aside>
 		</div>
+
 		<?php endif; ?>
 
 	</div>
+	<?php
+}
+
+/**
+ * Short text for the status card: how many places the chat is hidden on.
+ *
+ * @param array  $excluded_types Ticked page types.
+ * @param string $exclude_urls   The "specific pages" setting, one rule per line.
+ * @return string
+ */
+function drtalks_ai_hidden_summary( $excluded_types, $exclude_urls ) {
+	$type_count = count( $excluded_types );
+	$url_count  = count( array_filter( array_map( 'trim', explode( "\n", (string) $exclude_urls ) ) ) );
+	$parts      = [];
+
+	if ( $type_count ) {
+		/* translators: %d: number of page types the chat is hidden on. */
+		$parts[] = sprintf( _n( '%d page type', '%d page types', $type_count, 'drtalks-ai' ), $type_count );
+	}
+
+	if ( $url_count ) {
+		/* translators: %d: number of specific pages or paths the chat is hidden on. */
+		$parts[] = sprintf( _n( '%d specific page', '%d specific pages', $url_count, 'drtalks-ai' ), $url_count );
+	}
+
+	return $parts ? implode( ', ', $parts ) : __( 'Nowhere', 'drtalks-ai' );
+}
+
+/**
+ * The Help card in the side column.
+ *
+ * @param bool $with_troubleshooting Whether to add the "chat isn't showing" answer.
+ */
+function drtalks_ai_help_card( $with_troubleshooting ) {
+	?>
+	<section class="drtai-card drtai-card--side drtai-stack drtai-stack--tight">
+		<h2 class="drtai-h3"><?php esc_html_e( 'Help', 'drtalks-ai' ); ?></h2>
+		<p class="drtai-cap">
+			<?php
+			echo wp_kses_post(
+				sprintf(
+					/* translators: 1: link to the setup guides (drtalks.ai/docs), 2: support email link. */
+					__( 'Setup guides are at %1$s. For anything else, email %2$s.', 'drtalks-ai' ),
+					'<a href="https://drtalks.ai/docs" target="_blank" rel="noopener">drtalks.ai/docs</a>',
+					'<a href="mailto:support@drtalks.com">support@drtalks.com</a>'
+				)
+			);
+			?>
+		</p>
+		<?php if ( $with_troubleshooting ) : ?>
+		<details>
+			<summary><?php esc_html_e( "The chat isn't showing", 'drtalks-ai' ); ?></summary>
+			<p class="drtai-cap"><?php esc_html_e( "Check that both Connection fields are saved and the domain matches this site. Then make sure the page you're on isn't one you've hidden. Your DrTalks AI subscription also has to be active.", 'drtalks-ai' ); ?></p>
+		</details>
+		<?php endif; ?>
+	</section>
 	<?php
 }

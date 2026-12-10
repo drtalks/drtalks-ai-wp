@@ -1,0 +1,125 @@
+/**
+ * DrTalks AI settings screen.
+ *
+ * Colors, type, spacing and shapes follow the DrTalks App design system (light
+ * theme): deep teal for anything you act on, green only as a small accent,
+ * pill buttons, 12px cards. Everything is scoped under .drtai so nothing leaks
+ * into the rest of the WordPress admin.
+ *
+ * Plus Jakarta Sans is named first but not loaded here: WordPress.org plugins
+ * may not fetch fonts from a third-party CDN. Until the font files are bundled
+ * the system font shows.
+ */
+
+.drtai {
+	--drtai-canvas: #fafafa;
+	--drtai-card: #fff;
+	--drtai-teal: #104b54;
+	--drtai-teal-press: #0c3a41;
+	--drtai-teal-100: #dcebed;
+	--drtai-teal-50: #eef5f6;
+	--drtai-green: #2f9a5b;
+	--drtai-error: #b23c20;
+	--drtai-error-50: #fbeae5;
+	--drtai-ink: #0f0f0f;
+	--drtai-ink-2: #4e5e61;
+	--drtai-line: #e3e9ea;
+	--drtai-line-strong: #c9d3d5;
+	--drtai-shadow: 0 1px 2px rgba(16, 75, 84, .06), 0 2px 8px rgba(16, 75, 84, .06);
+	color: var(--drtai-ink);
+	font-family: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+	font-size: 15px;
+	line-height: 22px;
+}
+.drtai.wrap { max-width: 1040px; display: flex; flex-direction: column; gap: 24px; margin-top: 24px; }
+.drtai p, .drtai h1, .drtai h2, .drtai h3, .drtai ul, .drtai ol, .drtai li, .drtai fieldset, .drtai legend { margin: 0; padding: 0; }
+.drtai fieldset { border: 0; }
+.drtai ul, .drtai ol { list-style: none; }
+.drtai a { color: var(--drtai-teal); }
+.drtai a:hover { color: var(--drtai-teal-press); }
+.drtai .notice { margin: 0; }
+
+/* Type */
+.drtai .drtai-h1 { font-size: 28px; line-height: 34px; font-weight: 800; }
+.drtai .drtai-h2 { font-size: 22px; line-height: 28px; font-weight: 700; color: var(--drtai-ink); }
+.drtai .drtai-h3 { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--drtai-ink); }
+.drtai .drtai-lead { color: var(--drtai-ink-2); margin-top: 6px; font-size: 15px; }
+.drtai .drtai-strong, .drtai legend, .drtai .drtai-label { font-weight: 600; font-size: 15px; color: var(--drtai-ink); }
+.drtai .drtai-cap { color: var(--drtai-ink-2); font-size: 13px; line-height: 18px; font-weight: 500; }
+.drtai .drtai-eyebrow { color: var(--drtai-ink-2); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+.drtai .drtai-mono, .drtai code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.drtai code { background: var(--drtai-teal-50); padding: 1px 5px; border-radius: 4px; }
+.drtai .drtai-break { overflow-wrap: anywhere; }
+
+/* Layout */
+.drtai .drtai-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
+.drtai .drtai-cols { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.drtai .drtai-main { flex: 2 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.drtai .drtai-side { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.drtai .drtai-stack { display: flex; flex-direction: column; gap: 20px; }
+.drtai .drtai-stack--tight { gap: 12px; }
+.drtai .drtai-stack--field { gap: 6px; }
+.drtai .drtai-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.drtai .drtai-two { display: flex; flex-wrap: wrap; gap: 16px; }
+.drtai .drtai-two > * { flex: 1 1 240px; min-width: 0; }
+
+/* Cards */
+.drtai .drtai-card { background: var(--drtai-card); border: 1px solid var(--drtai-line); border-radius: 12px; box-shadow: var(--drtai-shadow); padding: 24px; box-sizing: border-box; }
+.drtai .drtai-card--side { padding: 20px; }
+.drtai .drtai-tintbox { background: var(--drtai-teal-50); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.drtai .drtai-facts { display: flex; flex-wrap: wrap; gap: 8px 20px; font-weight: 600; font-size: 14px; }
+.drtai .drtai-pill { display: inline-flex; align-items: center; border-radius: 999px; padding: 4px 10px; background: var(--drtai-teal-50); color: var(--drtai-teal); font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; vertical-align: middle; }
+.drtai legend .drtai-pill { margin-left: 6px; }
+
+/* Status */
+.drtai .drtai-status { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 20px 24px; }
+.drtai .drtai-status-text { flex: 1 1 280px; min-width: 0; }
+.drtai .drtai-status-text .drtai-cap { margin-top: 2px; }
+.drtai .drtai-status-icon { flex: none; width: 44px; height: 44px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--drtai-teal-50); color: var(--drtai-ink-2); font-size: 20px; font-weight: 700; }
+.drtai .drtai-status-icon::before { content: "!"; }
+.drtai .drtai-status--live .drtai-status-icon { background: var(--drtai-teal-100); color: var(--drtai-green); }
+.drtai .drtai-status--live .drtai-status-icon::before { content: "\2713"; }
+.drtai .drtai-status--error { border-color: var(--drtai-error); }
+.drtai .drtai-status--error .drtai-status-icon { background: var(--drtai-error-50); color: var(--drtai-error); }
+.drtai .drtai-status-facts { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.drtai .drtai-status-facts .drtai-strong { margin-top: 2px; }
+
+/* Buttons: pill, 44px tall so they are easy to hit */
+.drtai .drtai-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; box-sizing: border-box; border: 1px solid var(--drtai-line); border-radius: 999px; background: var(--drtai-card); color: var(--drtai-teal); font: 600 13px/1 inherit; font-family: inherit; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background .2s ease-out, border-color .2s ease-out; }
+.drtai .drtai-btn:hover { background: var(--drtai-teal-50); border-color: var(--drtai-line-strong); color: var(--drtai-teal); }
+.drtai .drtai-btn--pri { background: var(--drtai-teal); border-color: var(--drtai-teal); color: #fafafa; font-size: 12px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; }
+.drtai .drtai-btn--pri:hover { background: var(--drtai-teal-press); border-color: var(--drtai-teal-press); color: #fafafa; }
+.drtai .drtai-btn--wide { justify-content: space-between; }
+.drtai .drtai-btn:focus-visible, .drtai .drtai-field:focus-visible, .drtai input:focus-visible, .drtai summary:focus-visible { outline: 2px solid var(--drtai-teal); outline-offset: 2px; box-shadow: none; }
+
+/* Fields */
+.drtai .drtai-field { width: 100%; max-width: 420px; min-height: 44px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--drtai-line-strong); border-radius: 8px; background: var(--drtai-card); color: var(--drtai-ink); font: 400 15px/1.4 inherit; font-family: inherit; }
+.drtai .drtai-field--full { max-width: 100%; }
+.drtai .drtai-field--mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.drtai textarea.drtai-field { min-height: 104px; padding: 10px 12px; line-height: 18px; resize: vertical; }
+.drtai .drtai-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; margin-top: 4px; }
+.drtai .drtai-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 500; cursor: pointer; }
+.drtai .drtai-check input { flex: none; margin: 0; }
+.drtai .drtai-switchrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.drtai .drtai-switchrow .drtai-cap { margin-top: 2px; }
+.drtai input[role="switch"] { appearance: none; -webkit-appearance: none; flex: none; width: 44px; min-width: 44px; height: 24px; margin: 2px 0 0; border: 0; border-radius: 999px; background: var(--drtai-line-strong); box-shadow: none; position: relative; cursor: pointer; transition: background .2s ease-out; }
+.drtai input[role="switch"]::before, .drtai input[role="switch"]:checked::before { content: ""; float: none; display: block; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; margin: 0; border-radius: 999px; background: #fff; transition: transform .2s ease-out; }
+.drtai input[role="switch"]:checked { background: var(--drtai-teal); }
+.drtai input[role="switch"]:checked::before { transform: translateX(20px); }
+
+/* Steps, code, help */
+.drtai .drtai-steps { display: flex; flex-direction: column; gap: 12px; counter-reset: drtai-step; }
+.drtai .drtai-steps li { display: flex; align-items: flex-start; gap: 12px; counter-increment: drtai-step; padding-top: 3px; }
+.drtai .drtai-steps li::before { content: counter(drtai-step); flex: none; width: 28px; height: 28px; margin-top: -3px; border-radius: 999px; background: var(--drtai-teal-100); color: var(--drtai-teal); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.drtai .drtai-code { margin: 0; padding: 16px; border-radius: 8px; background: var(--drtai-teal-press); color: #fafafa; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 18px; overflow-x: auto; white-space: pre; }
+.drtai .drtai-list { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 500; }
+.drtai summary { min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 600; cursor: pointer; }
+.drtai details .drtai-cap { padding-bottom: 8px; }
+
+@media (max-width: 600px) {
+	.drtai .drtai-checks { grid-template-columns: 1fr; }
+	.drtai .drtai-card { padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.drtai * { transition: none !important; }
+}

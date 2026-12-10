@@ -4,7 +4,7 @@ Tags: chatbot, ai chatbot, ai assistant, chat widget, product recommendations
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 7.0
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -46,6 +46,7 @@ The plugin connects your WordPress site to your DrTalks AI account. You paste in
 * The script loads with `defer` by default, so it doesn't hold up your page.
 * Hide the chat on the homepage, search results, 404 pages, the blog index or archives.
 * With WooCommerce active, hide it on the cart, checkout, My Account and order confirmation pages.
+* With WooCommerce active, the plugin adds DrTalks purchase tracking to your store pages and order confirmation page. You can turn it off in the plugin settings.
 * Hide it on specific URLs or paths, with `*` wildcards for sub-paths (for example `/my-account/*`).
 
 = What you need =
@@ -55,8 +56,8 @@ A DrTalks AI account with an active subscription. Sign up at drtalks.ai. The cha
 == Installation ==
 
 1. In your WordPress admin, go to Plugins → Add New, search for "DrTalks AI", then install and activate it.
-2. Log in to your DrTalks AI account at drtalks.ai and open drtalks.ai/api-keys.
-3. Copy the Widget ID and Website URL listed for your site.
+2. Log in to your DrTalks AI account at drtalks.ai and open Setup & Docs → Installation Docs for your site.
+3. Copy the Widget ID and Website URL shown there.
 4. In WordPress, go to Settings → DrTalks AI, paste both values and click Save Settings.
 5. Open your site in a new tab. The chat button appears in the corner.
 6. To recommend your products, connect your store under Integrations in your DrTalks AI dashboard.
@@ -77,7 +78,7 @@ No. The chat links to the product page in your store, and the purchase happens t
 
 = Does it work with a WooCommerce store? =
 
-Not yet. Store connections are available for Shopify, Fullscript and GetHealthy.store. On a WooCommerce site the assistant still answers questions from your content, and you can hide it on your cart, checkout and account pages.
+Not yet. Store connections are available for Shopify, Fullscript and GetHealthy.store. On a WooCommerce site the assistant still answers questions from your content, and you can hide it on your cart, checkout and account pages. The plugin also adds DrTalks purchase tracking to a WooCommerce store, so there is no tracking code to paste in by hand.
 
 = Where do the answers come from? =
 
@@ -93,7 +94,7 @@ The script loads with `defer` by default, which lets your page render first and 
 
 = Where do I find my Widget ID? =
 
-Log in at drtalks.ai and open drtalks.ai/api-keys. The Widget ID is listed next to your website and looks like `widget_yoursite-com_xxxxxxxx`.
+Log in at drtalks.ai and open Setup & Docs → Installation Docs for your site. The plugin's settings page links straight to it. The Widget ID looks like `widget_yoursite-com_xxxxxxxx`.
 
 = Do I need to enter http:// or www. in the domain field? =
 
@@ -102,6 +103,10 @@ No. Paste the full website URL if you like. The plugin keeps only the domain whe
 = The chat isn't showing. What should I check? =
 
 Check that both the Widget ID and the website domain are saved, and that the domain matches the one your site runs on. Then check that the page you're viewing isn't hidden by a page type or URL rule in the plugin settings.
+
+= What does purchase tracking do on a WooCommerce site? =
+
+When WooCommerce is active and the chat is set up, the plugin loads the DrTalks purchase tracking script on your store pages, cart and checkout, and reports each order on the order confirmation page. It sends the order number, total, currency and the products bought, and no customer details. It keeps running on pages where the chat is hidden. To turn it off, untick Purchase tracking on the settings page.
 
 = How do I hide the chat on certain pages? =
 
@@ -123,10 +128,22 @@ What is loaded, and when: the plugin loads the DrTalks chat widget script from `
 
 What data is sent: the Widget ID and the site domain entered on the settings page are added to the script tag as the `data-widget-id` and `data-site-domain` attributes, so they are available to the DrTalks service. As with any script loaded from a third-party server, the visitor's browser requests the file from `cdn.drtalks.ai`, which exposes standard request information such as the visitor's IP address and browser user agent to that server.
 
+With WooCommerce active, the plugin also connects to the DrTalks purchase tracking service, provided by DrTalks, to show which orders started in a chat. It can be turned off with the Purchase tracking option on the settings page.
+
+What is loaded, and when: the plugin loads the DrTalks purchase tracking script (https://drtalks.ai/dtai-pixel.js) on every front-end page of your site, including the cart, checkout and order confirmation pages, and including pages where the chat is hidden. Nothing is loaded unless WooCommerce is active, a Widget ID and website domain are saved, and Purchase tracking is on. The script is not loaded in the WordPress admin.
+
+What data is sent: when a visitor arrives from a chat product link, the script saves the chat click ID from the link in a first-party cookie named `dtai_cid` for 30 days. On the WooCommerce order confirmation page, the script sends the order to `drtalks.ai`: the order number, order total, currency, and the SKU (or product ID), quantity and price of each item, along with the address of the page, your site's domain, and the chat click ID if the visitor has one. No customer name, email or address is sent. As with any script loaded from a third-party server, the visitor's browser requests the file from `drtalks.ai`, which exposes standard request information such as the visitor's IP address and browser user agent to that server.
+
 DrTalks terms of service: https://drtalks.ai/terms
 DrTalks privacy policy: https://drtalks.ai/privacy
 
 == Changelog ==
+
+= 1.1.0 =
+* New: with WooCommerce active, the plugin adds DrTalks purchase tracking to your store pages, cart and checkout, and reports orders on the order confirmation page.
+* New: a Purchase tracking option on the settings page to turn it off.
+* New: a redesigned settings page, with a status at the top that tells you when the saved domain doesn't match your site.
+* New: links from the settings page straight to your site's Installation Docs and store integrations in the DrTalks AI dashboard.
 
 = 1.0.1 =
 * New: the settings page explains how to connect your Shopify, Fullscript or GetHealthy.store store.
