@@ -134,12 +134,17 @@ What is loaded, and when: the plugin loads the DrTalks purchase tracking script 
 
 What data is sent: when a visitor arrives from a chat product link, the script saves the chat click ID from the link in a first-party cookie named `dtai_cid` for 30 days. On the WooCommerce order confirmation page, the script sends the order to `drtalks.ai`: the order number, order total, currency, and the SKU (or product ID), quantity and price of each item, along with the address of the page, your site's domain, and the chat click ID if the visitor has one. No customer name, email or address is sent. As with any script loaded from a third-party server, the visitor's browser requests the file from `drtalks.ai`, which exposes standard request information such as the visitor's IP address and browser user agent to that server.
 
+Once a Widget ID and website domain are saved, the plugin also tells DrTalks which sites run it, so DrTalks knows which versions are in use and can support them. Nothing is sent before then.
+
+What is sent, and when: your site's address, the plugin version, the WordPress and PHP versions, and whether the plugin was just connected, updated, checked in or deactivated, sent to `https://account.drtalks.com/wp-json/drtalks/v1/plugin-installs/ping`. It is sent when the Widget ID is first saved, after the plugin, WordPress or PHP is updated, once a day, and when the plugin is deactivated. No content, visitor or customer data is sent.
+
 DrTalks terms of service: https://drtalks.ai/terms
 DrTalks privacy policy: https://drtalks.ai/privacy
 
 == Changelog ==
 
 = 1.1.0 =
+* New: once a Widget ID is saved, the plugin tells DrTalks which version this site runs (site address, plugin, WordPress and PHP versions). See External services.
 * New: with WooCommerce active, the plugin adds DrTalks purchase tracking to your store pages, cart and checkout, and reports orders on the order confirmation page.
 * New: a Purchase tracking option on the settings page to turn it off.
 * New: a redesigned settings page, with a status at the top that tells you when the saved domain doesn't match your site.

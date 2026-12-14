@@ -28,6 +28,93 @@ define( 'DRTALKS_AI_HANDLE', 'drtalks-ai-widget' );
 define( 'DRTALKS_AI_PIXEL',        'https://drtalks.ai/dtai-pixel.js' );
 define( 'DRTALKS_AI_PIXEL_HANDLE', 'drtalks-ai-pixel' );
 
+if ( ! defined( 'DRTALKS_AI_INSTALLS_API' ) ) {
+	define( 'DRTALKS_AI_INSTALLS_API', 'https://account.drtalks.com/wp-json/drtalks/v1/plugin-installs/ping' );
+}
+define( 'DRTALKS_AI_PING_OPTION', 'drtalks_ai_install_ping' );
+define( 'DRTALKS_AI_PING_HOOK',   'drtalks_ai_daily_ping' );
+
+// ─── Install reporting ───────────────────────────────────────────────────────
+//
+// Once a Widget ID and website domain are saved, tells DrTalks which version
+// this site runs: right away, after a plugin, WordPress or PHP version change,
+// once a day, and on deactivation. Sends the site address, the plugin, WordPress
+// and PHP versions and the event. Disclosed under External services in readme.txt.
+// Developers can turn it off: add_filter( 'drtalks_ai_send_install_ping', '__return_false' );
+
+register_deactivation_hook( __FILE__, 'drtalks_ai_deactivate' );
+add_action( 'admin_init', 'drtalks_ai_maybe_ping' );
+add_action( DRTALKS_AI_PING_HOOK, 'drtalks_ai_maybe_ping' );
+
+function drtalks_ai_ping_enabled() {
+	$options = get_option( DRTALKS_AI_OPTION, [] );
+	if ( empty( $options['widget_id'] ) || empty( $options['site_domain'] ) ) {
+		return false;
+	}
+	return (bool) apply_filters( 'drtalks_ai_send_install_ping', true );
+}
+
+function drtalks_ai_maybe_ping() {
+	if ( ! drtalks_ai_ping_enabled() ) {
+		if ( wp_next_scheduled( DRTALKS_AI_PING_HOOK ) ) {
+			wp_clear_scheduled_hook( DRTALKS_AI_PING_HOOK );
+		}
+		return;
+	}
+
+	// Daily check-in, so sites nobody logs in to still report.
+	if ( ! wp_next_scheduled( DRTALKS_AI_PING_HOOK ) ) {
+		wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', DRTALKS_AI_PING_HOOK );
+	}
+
+	$last = get_option( DRTALKS_AI_PING_OPTION );
+	$sig  = implode( '|', [ DRTALKS_AI_VERSION, get_bloginfo( 'version' ), PHP_VERSION, home_url() ] );
+
+	if ( ! is_array( $last ) || empty( $last['sig'] ) ) {
+		$event = 'activate';
+	} elseif ( $last['sig'] !== $sig ) {
+		$event = 'update';
+	} elseif ( time() - (int) ( isset( $last['at'] ) ? $last['at'] : 0 ) >= 20 * HOUR_IN_SECONDS ) {
+		$event = 'heartbeat';
+	} else {
+		return;
+	}
+
+	drtalks_ai_send_ping( $event );
+	update_option( DRTALKS_AI_PING_OPTION, [ 'sig' => $sig, 'at' => time() ], false );
+}
+
+function drtalks_ai_deactivate() {
+	if ( drtalks_ai_ping_enabled() && get_option( DRTALKS_AI_PING_OPTION ) ) {
+		drtalks_ai_send_ping( 'deactivate' );
+	}
+	// Reactivating starts over with an 'activate' ping.
+	delete_option( DRTALKS_AI_PING_OPTION );
+	wp_clear_scheduled_hook( DRTALKS_AI_PING_HOOK );
+}
+
+// Fire and forget: the site never waits on DrTalks for this.
+function drtalks_ai_send_ping( $event ) {
+	wp_remote_post(
+		DRTALKS_AI_INSTALLS_API,
+		[
+			'timeout'  => 5,
+			'blocking' => false,
+			'headers'  => [ 'Content-Type' => 'application/json' ],
+			'body'     => wp_json_encode(
+				[
+					'plugin'      => 'drtalks-ai',
+					'version'     => DRTALKS_AI_VERSION,
+					'site_url'    => home_url(),
+					'wp_version'  => get_bloginfo( 'version' ),
+					'php_version' => PHP_VERSION,
+					'event'       => $event,
+				]
+			),
+		]
+	);
+}
+
 // ─── Page-type exclusion definitions ─────────────────────────────────────────
 
 function drtalks_ai_exclusion_types() {
