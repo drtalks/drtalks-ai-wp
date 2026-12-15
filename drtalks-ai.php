@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       DrTalks AI: AI Chat Assistant for Your Website
  * Description:       AI chat assistant that answers visitor questions from your website content and recommends products from your connected store.
- * Version:           1.1.0
+ * Version:           1.1.1
  * Requires at least: 6.4
  * Requires PHP:      7.0
  * Author:            DrTalks
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-define( 'DRTALKS_AI_VERSION', '1.1.0' );
+define( 'DRTALKS_AI_VERSION', '1.1.1' );
 define( 'DRTALKS_AI_OPTION',  'drtalks_ai_chat_settings' );
 define( 'DRTALKS_AI_APP',     'https://drtalks.ai' );
 define( 'DRTALKS_AI_CDN',    'https://cdn.drtalks.ai/v1_0_4/drtalks-doctors-widget.min.js' );

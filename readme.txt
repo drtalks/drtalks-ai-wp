@@ -4,7 +4,7 @@ Tags: chatbot, ai chatbot, ai assistant, chat widget, product recommendations
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.0
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -143,8 +143,10 @@ DrTalks privacy policy: https://drtalks.ai/privacy
 
 == Changelog ==
 
-= 1.1.0 =
+= 1.1.1 =
 * New: once a Widget ID is saved, the plugin tells DrTalks which version this site runs (site address, plugin, WordPress and PHP versions). See External services.
+
+= 1.1.0 =
 * New: with WooCommerce active, the plugin adds DrTalks purchase tracking to your store pages, cart and checkout, and reports orders on the order confirmation page.
 * New: a Purchase tracking option on the settings page to turn it off.
 * New: a redesigned settings page, with a status at the top that tells you when the saved domain doesn't match your site.
