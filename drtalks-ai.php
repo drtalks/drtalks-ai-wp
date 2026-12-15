@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       DrTalks AI: AI Chat Assistant for Your Website
  * Description:       AI chat assistant that answers visitor questions from your website content and recommends products from your connected store.
- * Version:           1.1.1
+ * Version:           1.1.2
  * Requires at least: 6.4
  * Requires PHP:      7.0
  * Author:            DrTalks
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
-define( 'DRTALKS_AI_VERSION', '1.1.1' );
+define( 'DRTALKS_AI_VERSION', '1.1.2' );
 define( 'DRTALKS_AI_OPTION',  'drtalks_ai_chat_settings' );
 define( 'DRTALKS_AI_APP',     'https://drtalks.ai' );
 define( 'DRTALKS_AI_CDN',    'https://cdn.drtalks.ai/v1_0_4/drtalks-doctors-widget.min.js' );
@@ -33,20 +33,28 @@ if ( ! defined( 'DRTALKS_AI_INSTALLS_API' ) ) {
 }
 define( 'DRTALKS_AI_PING_OPTION', 'drtalks_ai_install_ping' );
 define( 'DRTALKS_AI_PING_HOOK',   'drtalks_ai_daily_ping' );
+define( 'DRTALKS_AI_SHARE_OPTION', 'drtalks_ai_share_versions' );
 
 // ─── Install reporting ───────────────────────────────────────────────────────
 //
-// Once a Widget ID and website domain are saved, tells DrTalks which version
-// this site runs: right away, after a plugin, WordPress or PHP version change,
-// once a day, and on deactivation. Sends the site address, the plugin, WordPress
-// and PHP versions and the event. Disclosed under External services in readme.txt.
+// Only when the site owner has chosen Share on the plugin's first screen (or
+// turned sharing on later in the settings) and a Widget ID and website domain
+// are saved, tells DrTalks which version this site runs: right away, after a
+// plugin, WordPress or PHP version change, once a day, and on deactivation.
+// Sends the site address, the plugin, WordPress and PHP versions and the event.
+// Nothing is sent while the choice is unanswered or set to Skip. Disclosed under
+// External services in readme.txt.
 // Developers can turn it off: add_filter( 'drtalks_ai_send_install_ping', '__return_false' );
 
+register_activation_hook( __FILE__, 'drtalks_ai_activate' );
 register_deactivation_hook( __FILE__, 'drtalks_ai_deactivate' );
 add_action( 'admin_init', 'drtalks_ai_maybe_ping' );
 add_action( DRTALKS_AI_PING_HOOK, 'drtalks_ai_maybe_ping' );
 
 function drtalks_ai_ping_enabled() {
+	if ( 'yes' !== get_option( DRTALKS_AI_SHARE_OPTION ) ) {
+		return false;
+	}
 	$options = get_option( DRTALKS_AI_OPTION, [] );
 	if ( empty( $options['widget_id'] ) || empty( $options['site_domain'] ) ) {
 		return false;
@@ -113,6 +121,70 @@ function drtalks_ai_send_ping( $event ) {
 			),
 		]
 	);
+}
+
+// ─── First screen: share version info ────────────────────────────────────────
+//
+// The settings page opens with one question, Share or Skip, until it is
+// answered. The answer is stored as 'yes' or 'no'; no stored answer means the
+// question has not been asked yet.
+
+/**
+ * Sends the admin to the settings page (and its first-screen question) right
+ * after the plugin is activated on its own, not in a bulk activation.
+ */
+function drtalks_ai_activate() {
+	set_transient( 'drtalks_ai_activation_redirect', 1, MINUTE_IN_SECONDS );
+}
+
+add_action( 'admin_init', 'drtalks_ai_activation_redirect' );
+
+function drtalks_ai_activation_redirect() {
+	if ( ! get_transient( 'drtalks_ai_activation_redirect' ) ) {
+		return;
+	}
+	delete_transient( 'drtalks_ai_activation_redirect' );
+
+	// Read-only check of WordPress's own bulk-activation flag; nothing is saved.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( wp_doing_ajax() || is_network_admin() || isset( $_GET['activate-multi'] ) || ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	wp_safe_redirect( admin_url( 'options-general.php?page=drtalks-ai' ) );
+	exit;
+}
+
+/**
+ * Whether the site owner has answered the share question yet.
+ *
+ * @return bool
+ */
+function drtalks_ai_share_answered() {
+	return in_array( get_option( DRTALKS_AI_SHARE_OPTION ), [ 'yes', 'no' ], true );
+}
+
+add_action( 'admin_post_drtalks_ai_share', 'drtalks_ai_save_share_choice' );
+
+/**
+ * Saves the answer from the first screen or the Sharing switch.
+ */
+function drtalks_ai_save_share_choice() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'You do not have permission to change this setting.', 'drtalks-ai' ) );
+	}
+	check_admin_referer( 'drtalks_ai_share' );
+
+	$share = ( isset( $_POST['share'] ) && 'yes' === sanitize_key( wp_unslash( $_POST['share'] ) ) ) ? 'yes' : 'no';
+	update_option( DRTALKS_AI_SHARE_OPTION, $share, false );
+
+	if ( 'no' === $share ) {
+		wp_clear_scheduled_hook( DRTALKS_AI_PING_HOOK );
+		delete_option( DRTALKS_AI_PING_OPTION );
+	}
+
+	wp_safe_redirect( admin_url( 'options-general.php?page=drtalks-ai' ) );
+	exit;
 }
 
 // ─── Page-type exclusion definitions ─────────────────────────────────────────
@@ -612,6 +684,12 @@ function drtalks_ai_settings_page() {
 		return;
 	}
 
+	// The share question comes first, before anything else on this page.
+	if ( ! drtalks_ai_share_answered() ) {
+		drtalks_ai_share_screen();
+		return;
+	}
+
 	$options      = get_option( DRTALKS_AI_OPTION, [] );
 	$widget_id    = isset( $options['widget_id'] ) ? $options['widget_id'] : '';
 	$saved_domain = isset( $options['site_domain'] ) ? $options['site_domain'] : '';
@@ -735,6 +813,7 @@ function drtalks_ai_settings_page() {
 					<p class="drtai-cap"><?php esc_html_e( 'The chat needs a DrTalks AI account with an active subscription.', 'drtalks-ai' ); ?></p>
 					<div><a class="drtai-btn" href="<?php echo esc_url( DRTALKS_AI_APP ); ?>" target="_blank" rel="noopener"><?php esc_html_e( 'Sign up at drtalks.ai', 'drtalks-ai' ); ?></a></div>
 				</section>
+				<?php drtalks_ai_share_card(); ?>
 				<?php drtalks_ai_help_card( false ); ?>
 			</aside>
 		</div>
@@ -961,6 +1040,7 @@ echo esc_html( $code_preview );
 						<li><?php esc_html_e( 'Suggested questions', 'drtalks-ai' ); ?></li>
 					</ul>
 				</section>
+				<?php drtalks_ai_share_card(); ?>
 				<?php drtalks_ai_help_card( true ); ?>
 			</aside>
 		</div>
@@ -1023,6 +1103,111 @@ function drtalks_ai_help_card( $with_troubleshooting ) {
 			<p class="drtai-cap"><?php esc_html_e( "Check that both Connection fields are saved and the domain matches this site. Then make sure the page you're on isn't one you've hidden. Your DrTalks AI subscription also has to be active.", 'drtalks-ai' ); ?></p>
 		</details>
 		<?php endif; ?>
+	</section>
+	<?php
+}
+
+/**
+ * What the share question lists as sent and never sent.
+ *
+ * @return array Two lists of labels, 'sent' and 'never'.
+ */
+function drtalks_ai_share_lists() {
+	return [
+		'sent'  => [
+			__( 'Your site address', 'drtalks-ai' ),
+			__( 'The plugin version', 'drtalks-ai' ),
+			__( 'Your WordPress and PHP versions', 'drtalks-ai' ),
+			__( 'Whether the plugin was just connected, updated or deactivated', 'drtalks-ai' ),
+		],
+		'never' => [
+			__( 'Your posts, pages or chats', 'drtalks-ai' ),
+			__( 'Anything about your visitors', 'drtalks-ai' ),
+			__( 'Customer or order details', 'drtalks-ai' ),
+		],
+	];
+}
+
+/**
+ * The first screen: one question, Share or Skip, before the settings.
+ */
+function drtalks_ai_share_screen() {
+	$lists = drtalks_ai_share_lists();
+	?>
+	<div class="wrap drtai" id="drtalks-ai-wrap">
+		<header class="drtai-consent-head">
+			<p class="drtai-eyebrow"><?php esc_html_e( 'Welcome to DrTalks AI', 'drtalks-ai' ); ?></p>
+			<h1 class="drtai-h1"><?php esc_html_e( 'Before You Start', 'drtalks-ai' ); ?></h1>
+			<p class="drtai-lead"><?php esc_html_e( 'One quick question before setup. Choose an option to continue.', 'drtalks-ai' ); ?></p>
+		</header>
+
+		<form class="drtai-card drtai-consent" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="drtalks_ai_share" />
+			<?php wp_nonce_field( 'drtalks_ai_share' ); ?>
+			<div class="drtai-consent-body">
+				<div class="drtai-consent-intro">
+					<span class="drtai-consent-icon" aria-hidden="true"></span>
+					<div>
+						<h2 class="drtai-h2"><?php esc_html_e( 'Help Us Support Your Site', 'drtalks-ai' ); ?></h2>
+						<p class="drtai-lead"><?php esc_html_e( 'Can DrTalks AI share a few details about your site with DrTalks? It tells us which versions are in use, so we can fix problems faster.', 'drtalks-ai' ); ?></p>
+					</div>
+				</div>
+				<div class="drtai-two">
+					<div class="drtai-consent-box">
+						<p class="drtai-eyebrow"><?php esc_html_e( 'What we get', 'drtalks-ai' ); ?></p>
+						<ul class="drtai-consent-list drtai-consent-list--yes">
+							<?php foreach ( $lists['sent'] as $item ) : ?>
+							<li><?php echo esc_html( $item ); ?></li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+					<div class="drtai-consent-box">
+						<p class="drtai-eyebrow"><?php esc_html_e( 'What we never get', 'drtalks-ai' ); ?></p>
+						<ul class="drtai-consent-list drtai-consent-list--no">
+							<?php foreach ( $lists['never'] as $item ) : ?>
+							<li><?php echo esc_html( $item ); ?></li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
+				</div>
+				<p class="drtai-cap">
+					<?php esc_html_e( 'Nothing is sent unless you choose Share. You can change this anytime on this settings page.', 'drtalks-ai' ); ?>
+					<a href="https://drtalks.com/privacy-policy" target="_blank" rel="noopener"><?php esc_html_e( 'DrTalks privacy policy', 'drtalks-ai' ); ?></a>
+				</p>
+			</div>
+			<div class="drtai-consent-foot">
+				<button type="submit" name="share" value="yes" class="drtai-btn drtai-btn--pri"><?php esc_html_e( 'Share and continue', 'drtalks-ai' ); ?></button>
+				<button type="submit" name="share" value="no" class="drtai-btn"><?php esc_html_e( 'Skip', 'drtalks-ai' ); ?></button>
+				<p class="drtai-cap drtai-consent-next"><?php esc_html_e( 'Either choice takes you to setup. Next: connect your DrTalks AI account.', 'drtalks-ai' ); ?></p>
+			</div>
+		</form>
+	</div>
+	<?php
+}
+
+/**
+ * The Sharing card in the side column, to change the first-screen answer.
+ */
+function drtalks_ai_share_card() {
+	$sharing = 'yes' === get_option( DRTALKS_AI_SHARE_OPTION );
+	?>
+	<section class="drtai-card drtai-card--side">
+		<form class="drtai-stack drtai-stack--tight" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="drtalks_ai_share" />
+			<?php wp_nonce_field( 'drtalks_ai_share' ); ?>
+			<h2 class="drtai-h3"><?php esc_html_e( 'Sharing', 'drtalks-ai' ); ?></h2>
+			<div class="drtai-switchrow">
+				<div>
+					<label class="drtai-label" for="drtalks_share_versions"><?php esc_html_e( 'Share plugin and site version with DrTalks', 'drtalks-ai' ); ?></label>
+					<p class="drtai-cap">
+						<?php esc_html_e( 'Sends your site address and your plugin, WordPress and PHP versions, so we know which versions are in use. No content, visitor or customer data.', 'drtalks-ai' ); ?>
+						<a href="https://drtalks.com/privacy-policy" target="_blank" rel="noopener"><?php esc_html_e( 'Privacy policy', 'drtalks-ai' ); ?></a>
+					</p>
+				</div>
+				<input type="checkbox" role="switch" id="drtalks_share_versions" name="share" value="yes" <?php checked( $sharing, true ); ?> />
+			</div>
+			<div><button type="submit" class="drtai-btn"><?php esc_html_e( 'Save sharing choice', 'drtalks-ai' ); ?></button></div>
+		</form>
 	</section>
 	<?php
 }
